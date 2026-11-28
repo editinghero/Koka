@@ -15,7 +15,9 @@ Whether you are writing review summaries, episode logs, reading reactions, or hi
 | ***Bold & Italic*** | `***text***` or `*** text ***` | ***Must Watch*** |
 | ~~Strikethrough~~ | `~~text~~` | ~~Dropped~~ Rewatched |
 | `Code` | `` `text` `` | `Chapter 145` |
-| **Spoilers / Collapsible** | `<details><summary>Title</summary>Content</details>` | Collapsible spoiler card with `>` arrow |
+| **Spoiler block** | `§ Title` … `§` (title optional) | Collapsible spoiler card, same as `<details>` |
+| **Inline spoiler** | `\|\|hidden text\|\|` | Soft block inside a line, click to reveal |
+| **Spoilers / Collapsible (HTML)** | `<details><summary>Title</summary>Content</details>` | Collapsible spoiler card with `>` arrow |
 | **Line Breaks** | `<br>` or `<br/>` | Hard line break within paragraph |
 | **Extra Spacing** | Multiple blank lines or `<br><br>` | Preserved blank vertical gaps |
 | **Task / Checklist** | `- [ ]` or `- [x]` | Checkboxes for episodes/arcs |
@@ -52,7 +54,30 @@ You can emphasize key notes, titles, or rankings using asterisks, underscores, o
 
 ---
 
-## 2. Spoilers & Collapsible Sections (`<details>` & `<summary>`)
+## 2. Spoilers
+
+### Spoiler block: `§ … §`
+
+Start a line with `§` (optionally followed by a title) and close it with a line that is just `§`. Everything in between is normal Markdown. The title defaults to "Spoiler".
+
+```
+§ Season 2 ending
+He survives, and the **final battle** is a *draw*.
+§
+```
+
+- A closing `§` can also sit at the end of the last line, and `§ short secret §` works on one line.
+- Blocks can nest (an inner block needs a title).
+- A `§` that is never closed stays plain text, and `§` inside a code block is ignored.
+
+### Inline spoiler: `||text||`
+
+Hide part of a line. It shows as a soft block in the editor's own colours and reveals on click (or Enter / Space). Formatting works inside, for example `||**he** is the king||`.
+
+- Put the bars right against the text: `a || b || c` is *not* a spoiler.
+- Code and tables are left alone.
+
+### Collapsible sections with HTML (`<details>` & `<summary>`)
 
 Hide sensitive plot twists, endings, or long episode summaries using native HTML disclosure tags. Koka renders these with a clean card container and a rotating chevron arrow (`>`):
 

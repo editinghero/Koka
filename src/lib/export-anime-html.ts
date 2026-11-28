@@ -1,4 +1,5 @@
 import type { AnimeMedia, LibraryEntry, Note } from "./types";
+import { sectionSpoilersToDetails } from "./spoiler-syntax";
 import { toast } from "sonner";
 
 function formatInlineMarkdown(text: string): string {
@@ -127,6 +128,9 @@ function formatMarkdownToHtml(md: string): string {
       return `\n\n%%CODE_BLOCK_${idx}%%\n\n`;
     },
   );
+
+  // Step 1b: `§ title … §` spoiler blocks become <details> blocks
+  text = sectionSpoilersToDetails(text);
 
   // Step 2: Extract and placeholder <details><summary> blocks (custom summary, synopsis, spoilers)
   const detailsBlocks: string[] = [];

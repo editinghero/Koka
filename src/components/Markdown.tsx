@@ -4,6 +4,11 @@ import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { Copy, Check, ExternalLink, ChevronRight } from "lucide-react";
 import { toast } from "sonner";
+import { cn } from "@/lib/utils";
+import {
+  parseSectionSpoilers,
+  remarkInlineSpoiler,
+} from "@/lib/spoiler-syntax";
 
 function extractText(children: React.ReactNode): string {
   if (!children) return "";
@@ -220,15 +225,62 @@ function remarkBreaksPlugin() {
   };
 }
 
+const MD_PLUGINS = [remarkGfm, remarkInlineSpoiler, remarkBreaksPlugin] as NonNullable<
+  React.ComponentProps<typeof ReactMarkdown>["remarkPlugins"]
+>;
+
+/** ||inline spoiler||: a soft, background-blended block that reveals on click. */
+function SpoilerInline({ children }: { children?: React.ReactNode }) {
+  const [shown, setShown] = useState(false);
+  const toggle = () => setShown((s) => !s);
+  return (
+    <span
+      role="button"
+      tabIndex={0}
+      aria-pressed={shown}
+      aria-label={shown ? "Spoiler, press to hide" : "Spoiler, press to reveal"}
+      onClick={(e) => {
+        e.stopPropagation();
+        toggle();
+      }}
+      onKeyDown={(e) => {
+        if (e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          e.stopPropagation();
+          toggle();
+        }
+      }}
+      className={cn(
+        "cursor-pointer rounded-[0.35em] px-[0.3em] py-[0.05em] outline-none transition-colors duration-150 [box-decoration-break:clone] focus-visible:ring-1 focus-visible:ring-border",
+        shown ? "bg-secondary/50" : "bg-secondary hover:bg-secondary/80",
+      )}
+    >
+      <span
+        aria-hidden={!shown}
+        className={cn("transition-opacity duration-150", !shown && "invisible select-none")}
+      >
+        {children}
+      </span>
+    </span>
+  );
+}
+
 export interface MarkdownProps {
   children: string;
   copyAnimeTitles?: boolean;
 }
 
 export function Markdown({ children, copyAnimeTitles = false }: MarkdownProps) {
-  const segments = parseDetailsSegments(children || "");
+  // § blocks first, then <details> HTML inside the plain parts.
+  const segments: ContentSegment[] = parseSectionSpoilers(children || "").flatMap(
+    (part): ContentSegment[] =>
+      part.type === "text"
+        ? parseDetailsSegments(part.content)
+        : [{ type: "details", summary: part.summary, body: part.body }],
+  );
 
   const components = {
+    mdspoiler: SpoilerInline,
     hr: () => <hr className="my-3.5 border-t border-border" />,
     table: ({
       children: tableChildren,
@@ -360,7 +412,7 @@ export function Markdown({ children, copyAnimeTitles = false }: MarkdownProps) {
           return (
             <ReactMarkdown
               key={idx}
-              remarkPlugins={[remarkGfm, remarkBreaksPlugin]}
+              remarkPlugins={MD_PLUGINS}
               components={components}
             >
               {processed}
@@ -369,25 +421,20 @@ export function Markdown({ children, copyAnimeTitles = false }: MarkdownProps) {
         }
 
         const summaryProcessed = preprocessMarkdown(segment.summary);
-        const bodyProcessed = preprocessMarkdown(segment.body);
 
         return (
           <details
             key={idx}
             className="my-2.5 rounded-lg border border-border/80 bg-secondary/30 p-2.5 sm:p-3 transition-colors open:bg-secondary/50 group"
           >
-            <summary className="cursor-pointer font-medium text-xs sm:text-sm text-foreground hover:text-primary transition-colors select-none py-0.5 outline-none focus-visible:ring-1 focus-visible:ring-primary flex items-center gap-1.5 list-none [&::-webkit-details-marker]:hidden">
+            <summary className="cursor-pointer font-medium text-xs sm:text-sm text-foreground/80 hover:text-foreground transition-colors select-none py-0.5 outline-none focus-visible:ring-1 focus-visible:ring-border flex items-center gap-1.5 list-none [&::-webkit-details-marker]:hidden">
               <ChevronRight className="h-3.5 w-3.5 text-muted-foreground group-open:rotate-90 transition-transform duration-200 shrink-0" />
               <span>{summaryProcessed || "Details"}</span>
             </summary>
-            {bodyProcessed && (
-              <div className="mt-2 pl-3 border-l-2 border-primary/30 pt-1 text-xs sm:text-sm">
-                <ReactMarkdown
-                  remarkPlugins={[remarkGfm, remarkBreaksPlugin]}
-                  components={components}
-                >
-                  {bodyProcessed}
-                </ReactMarkdown>
+            {segment.body.trim() && (
+              <div className="mt-2 pl-3 border-l-2 border-border pt-1 text-xs sm:text-sm">
+                {/* Rendered with Markdown itself so § and <details> can nest. */}
+                <Markdown copyAnimeTitles={copyAnimeTitles}>{segment.body}</Markdown>
               </div>
             )}
           </details>
