@@ -11,7 +11,8 @@
  *              (inner openers need a title). A "§" that never closes is just text.
  *
  *  2. Inline:  ||hidden text|| inside a line. Formatting inside is allowed.
- *              "a || b" (spaces next to the bars) and code are left alone.
+ *              One space is allowed inside the bars ("|| text ||"); two or more
+ *              spaces are not a spoiler. Code is left alone.
  */
 
 export type SectionSegment =
@@ -121,11 +122,27 @@ type MdNode = {
 
 const MARK = "__spoilerMark";
 
-function startsWithSpace(n: MdNode | undefined): boolean {
-  return n?.type === "text" && /^\s/.test(n.value ?? "");
+/** Most spaces allowed right inside the bars: "|| text ||" works, "||  text  ||" does not. */
+const MAX_EDGE_SPACES = 1;
+
+function leadingSpaces(n: MdNode | undefined): number {
+  return n?.type === "text" ? ((n.value ?? "").match(/^\s*/)?.[0].length ?? 0) : 0;
 }
-function endsWithSpace(n: MdNode | undefined): boolean {
-  return n?.type === "text" && /\s$/.test(n.value ?? "");
+function trailingSpaces(n: MdNode | undefined): number {
+  return n?.type === "text" ? ((n.value ?? "").match(/\s*$/)?.[0].length ?? 0) : 0;
+}
+/** True if something visible sits between the bars (not just blanks). */
+function hasContent(nodes: MdNode[]): boolean {
+  return nodes.some((n) => (n.type === "text" ? /\S/.test(n.value ?? "") : n.type !== MARK));
+}
+/** Drop the single edge space (and any empty text left over) from a spoiler's content. */
+function trimEdges(nodes: MdNode[]): MdNode[] {
+  const out = nodes.map((n) => ({ ...n }));
+  const first = out[0];
+  if (first?.type === "text") first.value = (first.value ?? "").trimStart();
+  const last = out[out.length - 1];
+  if (last?.type === "text") last.value = (last.value ?? "").trimEnd();
+  return out.filter((n) => n.type !== "text" || (n.value ?? "") !== "");
 }
 
 function applySpoilers(children: MdNode[]): MdNode[] {
@@ -154,11 +171,22 @@ function applySpoilers(children: MdNode[]): MdNode[] {
   while (i < tokens.length) {
     const tok = tokens[i] as MdNode;
     const next = tokens[i + 1];
-    if (tok.type === MARK && next && next.type !== MARK && !startsWithSpace(next)) {
+    if (
+      tok.type === MARK &&
+      next &&
+      next.type !== MARK &&
+      leadingSpaces(next) <= MAX_EDGE_SPACES
+    ) {
       let close = -1;
       for (let j = i + 2; j < tokens.length; j++) {
         const prev = tokens[j - 1];
-        if (tokens[j]?.type === MARK && prev && prev.type !== MARK && !endsWithSpace(prev)) {
+        if (
+          tokens[j]?.type === MARK &&
+          prev &&
+          prev.type !== MARK &&
+          trailingSpaces(prev) <= MAX_EDGE_SPACES &&
+          hasContent(tokens.slice(i + 1, j))
+        ) {
           close = j;
           break;
         }
@@ -166,7 +194,7 @@ function applySpoilers(children: MdNode[]): MdNode[] {
       if (close !== -1) {
         out.push({
           type: "spoiler",
-          children: tokens.slice(i + 1, close).map(literal),
+          children: trimEdges(tokens.slice(i + 1, close).map(literal)),
           data: { hName: "mdspoiler" },
         });
         i = close + 1;

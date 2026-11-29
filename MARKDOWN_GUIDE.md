@@ -74,7 +74,7 @@ He survives, and the **final battle** is a *draw*.
 
 Hide part of a line. It shows as a soft block in the editor's own colours and reveals on click (or Enter / Space). Formatting works inside, for example `||**he** is the king||`.
 
-- Put the bars right against the text: `a || b || c` is *not* a spoiler.
+- One space inside the bars is fine (`|| text ||`). Two or more spaces next to the bars are not treated as a spoiler.
 - Code and tables are left alone.
 
 ### Collapsible sections with HTML (`<details>` & `<summary>`)

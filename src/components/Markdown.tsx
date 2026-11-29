@@ -427,12 +427,12 @@ export function Markdown({ children, copyAnimeTitles = false }: MarkdownProps) {
             key={idx}
             className="my-2.5 rounded-lg border border-border/80 bg-secondary/30 p-2.5 sm:p-3 transition-colors open:bg-secondary/50 group"
           >
-            <summary className="cursor-pointer font-medium text-xs sm:text-sm text-foreground/80 hover:text-foreground transition-colors select-none py-0.5 outline-none focus-visible:ring-1 focus-visible:ring-border flex items-center gap-1.5 list-none [&::-webkit-details-marker]:hidden">
+            <summary className="cursor-pointer font-medium text-xs sm:text-sm text-foreground hover:text-primary transition-colors select-none py-0.5 outline-none focus-visible:ring-1 focus-visible:ring-primary flex items-center gap-1.5 list-none [&::-webkit-details-marker]:hidden">
               <ChevronRight className="h-3.5 w-3.5 text-muted-foreground group-open:rotate-90 transition-transform duration-200 shrink-0" />
               <span>{summaryProcessed || "Details"}</span>
             </summary>
             {segment.body.trim() && (
-              <div className="mt-2 pl-3 border-l-2 border-border pt-1 text-xs sm:text-sm">
+              <div className="mt-2 pl-3 border-l-2 border-primary/30 pt-1 text-xs sm:text-sm">
                 {/* Rendered with Markdown itself so § and <details> can nest. */}
                 <Markdown copyAnimeTitles={copyAnimeTitles}>{segment.body}</Markdown>
               </div>
