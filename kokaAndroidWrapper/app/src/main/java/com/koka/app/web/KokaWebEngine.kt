@@ -5,9 +5,12 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.net.Uri
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.Message
+import android.view.HapticFeedbackConstants
+import android.view.View
 import android.view.ViewGroup
 import android.webkit.CookieManager
 import android.webkit.JavascriptInterface
@@ -33,6 +36,7 @@ class KokaJsBridge(
     private val showNotificationCallback: (title: String, body: String, tag: String?, url: String?) -> Unit,
     private val onSyncAiringDataCallback: (pendingJson: String, notifiedJson: String) -> Unit,
     private val consumeBgNotifiedCallback: () -> String,
+    private val onHapticCallback: (kind: String) -> Unit,
 ) {
     @JavascriptInterface
     fun onThemeChanged(bgHex: String?, surfaceHex: String?, primaryHex: String?, isDark: Boolean) {
@@ -83,6 +87,11 @@ class KokaJsBridge(
 
     @JavascriptInterface
     fun consumeBackgroundNotifiedKeys(): String = consumeBgNotifiedCallback()
+
+    @JavascriptInterface
+    fun haptic(kind: String?) {
+        onHapticCallback(kind ?: "tick")
+    }
 }
 
 class KokaWebEngine(
@@ -95,6 +104,7 @@ class KokaWebEngine(
     private val showNotification: (title: String, body: String, tag: String?, url: String?) -> Unit,
     private val onSyncAiringData: (pendingJson: String, notifiedJson: String) -> Unit,
     private val consumeBgNotifiedKeys: () -> String,
+    private val onHaptic: (kind: String) -> Unit,
     private val onProgressChanged: (Int) -> Unit,
     private val onPageStarted: (String?) -> Unit,
     private val onPageVisibleOrFinished: (String?) -> Unit,
@@ -105,6 +115,11 @@ class KokaWebEngine(
         filePathCallback: ValueCallback<Array<Uri>>,
         fileChooserParams: WebChromeClient.FileChooserParams,
     ) -> Boolean,
+    private val onEnterFullscreen: (
+        view: View,
+        callback: WebChromeClient.CustomViewCallback,
+    ) -> Unit,
+    private val onExitFullscreen: () -> Unit,
 ) {
     private val mainHandler = Handler(Looper.getMainLooper())
 
@@ -176,6 +191,9 @@ class KokaWebEngine(
             },
             onSyncAiringDataCallback = onSyncAiringData,
             consumeBgNotifiedCallback = consumeBgNotifiedKeys,
+            onHapticCallback = { kind ->
+                mainHandler.post { onHaptic(kind) }
+            },
         )
         webView.addJavascriptInterface(bridge, KokaSiteConfig.JS_BRIDGE_NAME)
 
@@ -256,6 +274,19 @@ class KokaWebEngine(
             ): Boolean {
                 if (filePathCallback == null || fileChooserParams == null) return false
                 return onShowFileChooser(filePathCallback, fileChooserParams)
+            }
+
+            override fun onShowCustomView(view: View?, callback: CustomViewCallback?) {
+                if (view == null || callback == null) {
+                    super.onShowCustomView(view, callback)
+                    return
+                }
+                onEnterFullscreen(view, callback)
+            }
+
+            override fun onHideCustomView() {
+                onExitFullscreen()
+                super.onHideCustomView()
             }
 
             override fun onCreateWindow(
@@ -361,6 +392,25 @@ class KokaWebEngine(
             "if(typeof window.__kokaResolveNotifPermission==='function'){window.__kokaResolveNotifPermission($safeId,$safeStatus);}",
             null,
         )
+    }
+
+    fun performHaptic(webView: WebView?, kind: String) {
+        val view = webView ?: return
+        val effect = when (kind) {
+            "confirm" -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                HapticFeedbackConstants.CONFIRM
+            } else {
+                HapticFeedbackConstants.VIRTUAL_KEY
+            }
+            "reject" -> if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                HapticFeedbackConstants.REJECT
+            } else {
+                HapticFeedbackConstants.LONG_PRESS
+            }
+            "key" -> HapticFeedbackConstants.KEYBOARD_TAP
+            else -> HapticFeedbackConstants.CLOCK_TICK
+        }
+        view.performHapticFeedback(effect)
     }
 
     fun handleSmartBack(webView: WebView?, onExitApp: () -> Unit) {

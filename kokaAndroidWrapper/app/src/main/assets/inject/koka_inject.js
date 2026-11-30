@@ -108,19 +108,28 @@
         '[aria-modal="true"]',
         '[data-state="open"][role="menu"]',
         '[data-state="open"][data-radix-popper-content-wrapper]',
-        '.fixed.inset-0.z-50',
-        '.fixed.inset-0.z-40'
+        '.fixed.inset-0'
       ];
       for (var i = 0; i < selectors.length; i++) {
         var nodes = document.querySelectorAll(selectors[i]);
         for (var j = 0; j < nodes.length; j++) {
           var el = nodes[j];
           if (el.getAttribute('aria-hidden') === 'true') continue;
+          if (el.tagName && el.tagName.toLowerCase() === 'nav') continue;
           var style = window.getComputedStyle(el);
-          if (style.display !== 'none' && style.visibility !== 'hidden' && parseFloat(style.opacity || '1') > 0.05) {
-            if (el.tagName && el.tagName.toLowerCase() === 'nav') continue;
-            return true;
+          if (
+            style.display === 'none' ||
+            style.visibility === 'hidden' ||
+            style.pointerEvents === 'none' ||
+            parseFloat(style.opacity || '1') <= 0.05
+          ) {
+            continue;
           }
+          if (selectors[i] === '.fixed.inset-0') {
+            var z = parseInt(style.zIndex || '0', 10);
+            if (isNaN(z) || z < 40) continue;
+          }
+          return true;
         }
       }
     } catch (_) {}
@@ -226,8 +235,174 @@
     });
   }
 
+  var touchStartX = 0;
+  var touchStartY = 0;
+  var touchMoved = false;
+  var lastHapticAt = 0;
+
+  function triggerHaptic(kind) {
+    if (!bridge || typeof bridge.haptic !== 'function') return;
+    var now = Date.now();
+    if (now - lastHapticAt < 35) return;
+    lastHapticAt = now;
+    try {
+      bridge.haptic(kind);
+    } catch (_) {}
+  }
+
+  var INTERACTIVE_SELECTOR = [
+    'button',
+    'a',
+    'summary',
+    '[role="button"]',
+    '[role="tab"]',
+    '[role="switch"]',
+    '[role="checkbox"]',
+    '[role="radio"]',
+    '[role="menuitem"]',
+    '[data-haptic]',
+    '[data-card-press]',
+    '.card-pressable',
+    '.anime-card-press',
+    '.panel.group',
+    '[data-pill-press]',
+    '.pill-pressable',
+    '.btn-pressable',
+    '[class*="active:scale"]',
+    'input[type="checkbox"]',
+    'input[type="radio"]'
+  ].join(', ');
+
+  function isMangaReaderPageArea(target) {
+    if (!target || typeof target.closest !== 'function') return false;
+    if (target.closest('button, [role="button"], [role="menuitem"], [role="tab"], [role="switch"]')) {
+      return false;
+    }
+    if (target.closest('.webtoon-manga-page, [data-page-index], .novel-content')) {
+      return true;
+    }
+    var titleAttr = (target.getAttribute && target.getAttribute('title')) || '';
+    if (/previous page|next page|toggle controls/i.test(titleAttr)) {
+      return true;
+    }
+    return false;
+  }
+
+  function hasPressEffect(el) {
+    if (!el) return false;
+    if (el.hasAttribute('data-card-press') || el.hasAttribute('data-pill-press')) return true;
+    var cls = typeof el.className === 'string' ? el.className : '';
+    return (
+      cls.indexOf('card-pressable') !== -1 ||
+      cls.indexOf('anime-card-press') !== -1 ||
+      cls.indexOf('pill-pressable') !== -1 ||
+      cls.indexOf('btn-pressable') !== -1 ||
+      cls.indexOf('active:scale') !== -1 ||
+      (el.classList && el.classList.contains('panel') && el.classList.contains('group'))
+    );
+  }
+
+  function classifyHapticElement(el) {
+    if (!el) return null;
+    if (el.disabled || el.getAttribute('aria-disabled') === 'true') return null;
+
+    var explicit = el.getAttribute('data-haptic');
+    if (explicit) {
+      return explicit === 'none' ? null : explicit;
+    }
+
+    var tag = (el.tagName || '').toLowerCase();
+    var role = (el.getAttribute('role') || '').toLowerCase();
+    var cls = typeof el.className === 'string' ? el.className.toLowerCase() : '';
+    var label = ((el.getAttribute('aria-label') || '') + ' ' + (el.textContent || '')).trim().toLowerCase();
+
+    if (role === 'tab' || role === 'switch' || role === 'checkbox' || role === 'radio' || tag === 'summary') {
+      return 'tick';
+    }
+    if (tag === 'input') {
+      var inputType = (el.getAttribute('type') || '').toLowerCase();
+      if (inputType === 'checkbox' || inputType === 'radio') return 'tick';
+      return null;
+    }
+    if (tag === 'a') {
+      if (el.closest('.novel-content')) return null;
+      if (
+        el.closest('nav') ||
+        el.closest('header') ||
+        el.closest('[role="dialog"]') ||
+        hasPressEffect(el) ||
+        el.closest('[data-card-press], .card-pressable, .anime-card-press, .panel.group, [data-pill-press], .pill-pressable, .btn-pressable')
+      ) {
+        return 'tick';
+      }
+      var href = el.getAttribute('href') || '';
+      if (/^\/(anime|manga|library|discover|calendar|settings|stats|community|profile|watch|read)\b/.test(href) || href === '/') {
+        return 'tick';
+      }
+      return null;
+    }
+    if (tag === 'button' || role === 'button' || role === 'menuitem') {
+      if (
+        cls.indexOf('destructive') !== -1 ||
+        /(^|\s)(delete|remove|clear|sign out|logout|drop|reset)(\s|$)/.test(label)
+      ) {
+        return 'reject';
+      }
+      if (
+        el.getAttribute('type') === 'submit' ||
+        label === '+' ||
+        label === '+1' ||
+        /(^|\s)(save|add|sync|import|export|confirm|sign in|create account|unlock|apply)(\s|$)/.test(label)
+      ) {
+        return 'confirm';
+      }
+      if (
+        el.closest('nav') ||
+        el.closest('header') ||
+        label === '-' ||
+        label === '−' ||
+        label === '-1' ||
+        el.hasAttribute('data-pill-press') ||
+        cls.indexOf('pill-pressable') !== -1 ||
+        /toggle|theme|search|notif|more|close|back|filter|community|episode|chapter|fullscreen|subtitle|speed/.test(label)
+      ) {
+        return 'tick';
+      }
+      return 'key';
+    }
+    if (hasPressEffect(el)) {
+      return 'tick';
+    }
+    return null;
+  }
+
+  document.addEventListener('click', function (e) {
+    if (touchMoved) return;
+    var target = e.target;
+    if (!target || typeof target.closest !== 'function') return;
+    if (isMangaReaderPageArea(target)) return;
+    var interactive = target.closest(INTERACTIVE_SELECTOR);
+    var kind = classifyHapticElement(interactive);
+    if (kind) triggerHaptic(kind);
+  }, true);
+
   window.addEventListener('scroll', updatePullGate, { passive: true });
-  window.addEventListener('touchstart', updatePullGate, { passive: true });
+  window.addEventListener('touchstart', function (e) {
+    updatePullGate();
+    if (e.touches && e.touches.length === 1) {
+      touchStartX = e.touches[0].clientX;
+      touchStartY = e.touches[0].clientY;
+      touchMoved = false;
+    }
+  }, { passive: true });
+  window.addEventListener('touchmove', function (e) {
+    if (touchMoved || !e.touches || e.touches.length !== 1) return;
+    var dx = Math.abs(e.touches[0].clientX - touchStartX);
+    var dy = Math.abs(e.touches[0].clientY - touchStartY);
+    if (dx > 12 || dy > 12) {
+      touchMoved = true;
+    }
+  }, { passive: true });
   window.addEventListener('popstate', scheduleSync, { passive: true });
 
   var rootObserver = new MutationObserver(scheduleSync);

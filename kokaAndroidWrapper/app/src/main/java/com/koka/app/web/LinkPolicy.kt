@@ -9,7 +9,6 @@ object KokaSiteConfig {
 }
 
 sealed interface LinkAction {
-
     data object Internal : LinkAction
 
     data class ExternalBrowser(val url: String) : LinkAction

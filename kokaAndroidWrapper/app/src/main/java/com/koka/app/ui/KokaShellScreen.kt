@@ -191,7 +191,6 @@ private fun KokaBootOverlay() {
     val width = textWidthPx.coerceAtLeast(1f)
     val bandWidth = width * 0.45f
     val centerX = width * shineProgress
-
     val shineBrush = Brush.linearGradient(
         colorStops = arrayOf(
             0.0f to Color(0xFF4A4A4A),

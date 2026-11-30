@@ -22,14 +22,17 @@ android {
       proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
     }
   }
-
   compileOptions {
     sourceCompatibility = JavaVersion.VERSION_11
     targetCompatibility = JavaVersion.VERSION_11
   }
-
   buildFeatures {
     compose = true
+    buildConfig = true
+  }
+  dependenciesInfo {
+    includeInApk = false
+    includeInBundle = true
   }
 }
 
@@ -53,4 +56,5 @@ dependencies {
   implementation(libs.androidx.lifecycle.viewmodel.compose)
   implementation(libs.kotlinx.coroutines.android)
   implementation(libs.kotlinx.coroutines.core)
+  debugImplementation(libs.androidx.compose.ui.tooling)
 }

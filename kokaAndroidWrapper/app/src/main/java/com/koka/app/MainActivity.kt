@@ -2,13 +2,19 @@ package com.koka.app
 
 import android.Manifest
 import android.content.Intent
+import android.content.pm.ActivityInfo
+import android.graphics.Color
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.view.View
+import android.view.ViewGroup
+import android.view.WindowManager
 import android.webkit.CookieManager
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebView
+import android.widget.FrameLayout
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
@@ -20,6 +26,8 @@ import androidx.activity.viewModels
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import com.koka.app.notifications.AiringCheckWorker
@@ -46,6 +54,8 @@ class MainActivity : ComponentActivity() {
 
     private var pendingFileCallback: ValueCallback<Array<Uri>>? = null
     private var pendingNotifPermReqId: String? = null
+    private var customFullscreenView: View? = null
+    private var customViewCallback: WebChromeClient.CustomViewCallback? = null
     @Volatile
     private var notifPermissionRequestedBefore: Boolean = false
 
@@ -132,6 +142,9 @@ class MainActivity : ComponentActivity() {
             consumeBgNotifiedKeys = {
                 runBlocking { airingSyncStore.consumeBackgroundNotifiedJson() }
             },
+            onHaptic = { kind ->
+                webEngine.performHaptic(webView, kind)
+            },
             onProgressChanged = { progress ->
                 viewModel.onProgressChanged(progress)
             },
@@ -156,6 +169,12 @@ class MainActivity : ComponentActivity() {
             },
             onShowFileChooser = { callback, params ->
                 launchSafFilePicker(callback, params)
+            },
+            onEnterFullscreen = { view, callback ->
+                enterFullscreen(view, callback)
+            },
+            onExitFullscreen = {
+                exitFullscreen()
             },
         )
 
@@ -190,6 +209,10 @@ class MainActivity : ComponentActivity() {
             }
 
             BackHandler(enabled = true) {
+                if (customFullscreenView != null) {
+                    exitFullscreen()
+                    return@BackHandler
+                }
                 webEngine.handleSmartBack(
                     webView = webView,
                     onExitApp = { finish() },
@@ -343,7 +366,43 @@ class MainActivity : ComponentActivity() {
         super.onPause()
     }
 
+    private fun enterFullscreen(view: View, callback: WebChromeClient.CustomViewCallback) {
+        if (customFullscreenView != null) {
+            exitFullscreen()
+        }
+        customFullscreenView = view
+        customViewCallback = callback
+        view.setBackgroundColor(Color.BLACK)
+        (window.decorView as? ViewGroup)?.addView(
+            view,
+            FrameLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.MATCH_PARENT,
+            ),
+        )
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE
+        val controller = WindowCompat.getInsetsController(window, window.decorView)
+        controller.systemBarsBehavior =
+            WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+        controller.hide(WindowInsetsCompat.Type.systemBars())
+    }
+
+    private fun exitFullscreen() {
+        val view = customFullscreenView ?: return
+        customFullscreenView = null
+        (window.decorView as? ViewGroup)?.removeView(view)
+        val callback = customViewCallback
+        customViewCallback = null
+        callback?.onCustomViewHidden()
+        window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        requestedOrientation = ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED
+        val controller = WindowCompat.getInsetsController(window, window.decorView)
+        controller.show(WindowInsetsCompat.Type.systemBars())
+    }
+
     override fun onDestroy() {
+        exitFullscreen()
         pendingFileCallback?.onReceiveValue(null)
         pendingFileCallback = null
         webView?.let { wv ->
