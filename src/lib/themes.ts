@@ -191,7 +191,7 @@ export const DARK_THEMES: ThemePreset[] = [
 LIGHT_THEMES.push(
   {
     id: "pastel",
-    label: "Pastel Snack Box",
+    label: "Snack Box",
     hint: "Foxnut cream, seafoam & berry",
     mode: "light",
     swatch: ["#fbf8f2", "#fefcf8", "#267862"],
@@ -202,6 +202,13 @@ LIGHT_THEMES.push(
     hint: "Warm washi paper & persimmon",
     mode: "light",
     swatch: ["#f8f7f4", "#fdfcfa", "#b83b24"],
+  },
+  {
+    id: "sticky",
+    label: "Pastel",
+    hint: "Warm canvas & sticky-note pastels",
+    mode: "light",
+    swatch: ["#fbf7ec", "#ffffff", "#f9d5d5"],
   },
 );
 

@@ -1032,7 +1032,7 @@ button:not(:disabled):active,
   font-weight: 700;
 }
 
-/* Pastel Snack Box — from the Astral layout kit (photo-derived); boxes made more whitish cream */
+/* Snack Box — from the Astral layout kit (photo-derived); boxes made more whitish cream */
 :root[data-theme="pastel"],
 .light[data-theme="pastel"] {
   --radius: 1rem;
@@ -1092,7 +1092,7 @@ button:not(:disabled):active,
   font-weight: 800;
 }
 
-/* Kyoto Paper & Persimmon — brightness matched with Pastel Snack Box; warm blended washi tones */
+/* Kyoto Paper & Persimmon — brightness matched with Snack Box; warm blended washi tones */
 :root[data-theme="kyoto"],
 .light[data-theme="kyoto"] {
   --radius: 0.75rem;
@@ -1152,6 +1152,78 @@ button:not(:disabled):active,
   font-family: "Newsreader", Georgia, serif;
   font-weight: 600;
   letter-spacing: -0.01em;
+}
+
+/* Pastel — Pastel Sticky Suite (Warm Canvas, Blush Peach, Lavender Ice, Mint Sage). Accent is a deeper
+   blush of Blush Peach's hue so links, icons and focus rings stay readable; buttons use the exact peach. */
+:root[data-theme="sticky"],
+.light[data-theme="sticky"] {
+  --radius: 1rem;
+  --btn-radius: 999px;
+  --background: oklch(0.976 0.015 90);
+  --foreground: oklch(0.252 0 0);
+  --surface: oklch(1.000 0 0);
+  --surface-2: oklch(0.947 0.028 306);
+  --card: oklch(1.000 0 0);
+  --card-foreground: oklch(0.252 0 0);
+  --popover: oklch(1.000 0 0);
+  --popover-foreground: oklch(0.252 0 0);
+  --primary: oklch(0.560 0.130 19);
+  --primary-foreground: oklch(1.000 0 0);
+  --secondary: oklch(0.903 0.051 305);
+  --secondary-foreground: oklch(0.252 0 0);
+  --muted: oklch(0.903 0.051 305);
+  --muted-foreground: oklch(0.475 0.005 91);
+  --accent: oklch(0.903 0.040 18);
+  --accent-foreground: oklch(0.252 0 0);
+  --destructive: oklch(0.575 0.196 24);
+  --destructive-foreground: oklch(1.000 0 0);
+  --success: oklch(0.536 0.110 157);
+  --success-foreground: oklch(1.000 0 0);
+  --warning: oklch(0.558 0.118 67);
+  --warning-foreground: oklch(1.000 0 0);
+  --border: oklch(0.901 0.025 89);
+  --input: oklch(0.855 0.026 89);
+  --ring: oklch(0.560 0.130 19);
+  --chart-1: oklch(0.684 0.132 18);
+  --chart-2: oklch(0.680 0.131 305);
+  --chart-3: oklch(0.652 0.130 158);
+  --chart-4: oklch(0.666 0.136 98);
+  --chart-5: oklch(0.677 0.129 64);
+  --sidebar: oklch(0.964 0.015 90);
+  --sidebar-foreground: oklch(0.252 0 0);
+  --sidebar-primary: oklch(0.560 0.130 19);
+  --sidebar-primary-foreground: oklch(1.000 0 0);
+  --sidebar-accent: oklch(0.903 0.040 18);
+  --sidebar-accent-foreground: oklch(0.252 0 0);
+  --sidebar-border: oklch(0.901 0.025 89);
+  --sidebar-ring: oklch(0.560 0.130 19);
+}
+/* Primary buttons and pills: the exact Blush Peach with ink text (the palette's PRIMARY pill) */
+:root[data-theme="sticky"] button[class~="bg-primary"],
+.light[data-theme="sticky"] button[class~="bg-primary"] {
+  background-color: #f9d5d5;
+  color: #222222;
+}
+:root[data-theme="sticky"] button[class~="bg-primary"] [class~="text-primary-foreground"],
+.light[data-theme="sticky"] button[class~="bg-primary"] [class~="text-primary-foreground"] {
+  color: #222222;
+}
+:root[data-theme="sticky"] button[class~="hover:bg-primary/90"]:hover,
+:root[data-theme="sticky"] button[class~="hover:bg-primary/80"]:hover,
+.light[data-theme="sticky"] button[class~="hover:bg-primary/90"]:hover,
+.light[data-theme="sticky"] button[class~="hover:bg-primary/80"]:hover {
+  background-color: #f1c5c6;
+}
+/* Top bar: Pastel Rainbow Flow */
+@media (min-width: 768px) {
+  :root[data-theme="sticky"] header.sticky,
+  .light[data-theme="sticky"] header.sticky {
+    background-image: linear-gradient(90deg, #f9d5d5, #e7d7fb 50%, #d7f4e2);
+    background-size: 100% 3px;
+    background-repeat: no-repeat;
+    background-position: top;
+  }
 }
 
 /* Cyber Matcha — from the Astral layout kit; surfaces/muted/borders nudged for contrast */
