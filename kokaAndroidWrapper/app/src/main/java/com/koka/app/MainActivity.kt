@@ -36,6 +36,7 @@ import com.koka.app.notifications.KokaNotificationHelper
 import com.koka.app.ui.KokaShellScreen
 import com.koka.app.ui.theme.KokaTheme
 import com.koka.app.web.BlobDownloadSaver
+import com.koka.app.web.KokaHaptics
 import com.koka.app.web.KokaPageState
 import com.koka.app.web.KokaSiteConfig
 import com.koka.app.web.KokaWebEngine
@@ -136,6 +137,7 @@ class MainActivity : ComponentActivity() {
                     airingSyncStore.saveFromWeb(pendingJson, notifiedJson)
                     if (KokaNotificationHelper.hasPermission(this@MainActivity)) {
                         AiringCheckWorker.schedulePeriodic(this@MainActivity)
+                        AiringCheckWorker.scheduleNextExact(this@MainActivity, pendingJson, notifiedJson)
                     }
                 }
             },
@@ -143,7 +145,9 @@ class MainActivity : ComponentActivity() {
                 runBlocking { airingSyncStore.consumeBackgroundNotifiedJson() }
             },
             onHaptic = { kind ->
-                webEngine.performHaptic(webView, kind)
+                if (!KokaHaptics.play(this, kind)) {
+                    webEngine.performHaptic(webView, kind)
+                }
             },
             onProgressChanged = { progress ->
                 viewModel.onProgressChanged(progress)

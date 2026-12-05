@@ -376,6 +376,31 @@
     return null;
   }
 
+  // Catch clickable things the selector list misses (custom divs, spans with onClick, etc.):
+  // anything showing a pointer cursor, with an inline onclick, or focusable via tabindex.
+  function classifyFallbackClickable(target) {
+    if (target.closest('.novel-content, .webtoon-manga-page, [data-page-index]')) return null;
+    var el = target;
+    var depth = 0;
+    while (el && el.nodeType === 1 && el !== document.body && el !== document.documentElement && depth < 6) {
+      var tag = (el.tagName || '').toLowerCase();
+      if (tag === 'textarea' || tag === 'input' || tag === 'select') return null;
+      if (el.disabled || el.getAttribute('aria-disabled') === 'true') return null;
+      var tabindex = el.getAttribute('tabindex');
+      if (el.hasAttribute('onclick') || tag === 'label' || (tabindex !== null && tabindex !== '-1')) {
+        return 'tick';
+      }
+      var cursor = '';
+      try {
+        cursor = window.getComputedStyle(el).cursor;
+      } catch (_) {}
+      if (cursor === 'pointer') return 'tick';
+      el = el.parentElement;
+      depth++;
+    }
+    return null;
+  }
+
   document.addEventListener('click', function (e) {
     if (touchMoved) return;
     var target = e.target;
@@ -383,6 +408,9 @@
     if (isMangaReaderPageArea(target)) return;
     var interactive = target.closest(INTERACTIVE_SELECTOR);
     var kind = classifyHapticElement(interactive);
+    if (!kind && !interactive) {
+      kind = classifyFallbackClickable(target);
+    }
     if (kind) triggerHaptic(kind);
   }, true);
 

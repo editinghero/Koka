@@ -1,0 +1,8 @@
+# Vite hashed build output never changes under the same filename.
+# Without this, Cloudflare Pages revalidates every asset on every app launch.
+/assets/*
+  Cache-Control: public, max-age=31536000, immutable
+
+# The service worker must always revalidate so updates ship promptly.
+/sw.js
+  Cache-Control: no-cache

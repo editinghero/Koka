@@ -4,17 +4,23 @@ import android.content.Context
 import androidx.work.Constraints
 import androidx.work.CoroutineWorker
 import androidx.work.ExistingPeriodicWorkPolicy
+import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
+import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import androidx.work.WorkerParameters
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
 import java.io.OutputStreamWriter
 import java.net.HttpURLConnection
 import java.net.URL
+import java.util.Calendar
 import java.util.concurrent.TimeUnit
 
 class AiringCheckWorker(
@@ -22,17 +28,30 @@ class AiringCheckWorker(
     params: WorkerParameters,
 ) : CoroutineWorker(appContext, params) {
 
-    override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
+    // The periodic job and the exact-time job can fire together; run one at a time
+    // so the same episode is never notified twice.
+    override suspend fun doWork(): Result = runLock.withLock {
+        withContext(Dispatchers.IO) { runCheck() }
+    }
+
+    private suspend fun runCheck(): Result {
         if (!KokaNotificationHelper.hasPermission(applicationContext)) {
-            return@withContext Result.success()
+            return Result.success()
         }
 
         val store = AiringSyncStore(applicationContext)
         val snapshot = store.readSnapshot()
 
+        // Quiet hours (device local time): skip the network work entirely and make
+        // sure a job is waiting for when quiet hours end.
+        if (isQuietHours(System.currentTimeMillis())) {
+            scheduleNextExact(applicationContext, snapshot.pendingJson, snapshot.notifiedJson)
+            return Result.success()
+        }
+
         val pendingObj = runCatching { JSONObject(snapshot.pendingJson) }.getOrElse { JSONObject() }
         if (pendingObj.length() == 0) {
-            return@withContext Result.success()
+            return Result.success()
         }
 
         val notifiedSet = linkedSetOf<String>()
@@ -67,7 +86,7 @@ class AiringCheckWorker(
 
         val nowSec = System.currentTimeMillis() / 1000L
         if (titleByAnimeId.isNotEmpty()) {
-            val freshEpisodes = fetchFreshAiringEpisodes(titleByAnimeId.keys.take(50))
+            val freshEpisodes = fetchFreshAiringEpisodes(titleByAnimeId.keys.toList())
             for ((animeId, epInfo) in freshEpisodes) {
                 val key = "$animeId:${epInfo.first}"
                 if (key !in notifiedSet && nowSec - epInfo.second <= MAX_AGE_SEC) {
@@ -118,18 +137,32 @@ class AiringCheckWorker(
         val notifiedArr = JSONArray().apply { cappedNotified.forEach { put(it) } }
         val bgNotifiedArr = JSONArray().apply { bgNotifiedSet.toList().takeLast(MAX_NOTIFIED).forEach { put(it) } }
 
-        store.saveFromWorker(
-            pendingJson = pendingObj.toString(),
-            notifiedJson = notifiedArr.toString(),
-            bgNotifiedJson = bgNotifiedArr.toString(),
-        )
+        // Notifications are already shown at this point; make sure the "notified" record
+        // is always saved even if this job gets replaced/cancelled right now.
+        withContext(NonCancellable) {
+            store.saveFromWorker(
+                pendingJson = pendingObj.toString(),
+                notifiedJson = notifiedArr.toString(),
+                bgNotifiedJson = bgNotifiedArr.toString(),
+            )
+        }
 
-        Result.success()
+        scheduleNextExact(applicationContext, pendingObj.toString(), notifiedArr.toString())
+
+        return Result.success()
     }
 
     private fun fetchFreshAiringEpisodes(ids: List<Int>): Map<Int, Pair<Int, Long>> {
         val result = mutableMapOf<Int, Pair<Int, Long>>()
-        if (ids.isEmpty()) return result
+        // AniList page size is 50; cover up to MAX_CHUNKS * 50 tracked shows.
+        for (chunk in ids.chunked(CHUNK_SIZE).take(MAX_CHUNKS)) {
+            fetchChunk(chunk, result)
+        }
+        return result
+    }
+
+    private fun fetchChunk(ids: List<Int>, result: MutableMap<Int, Pair<Int, Long>>) {
+        if (ids.isEmpty()) return
 
         runCatching {
             val conn = (URL(ANILIST_URL).openConnection() as HttpURLConnection).apply {
@@ -179,7 +212,6 @@ class AiringCheckWorker(
             }
             conn.disconnect()
         }
-        return result
     }
 
     private fun agoText(seconds: Long): String {
@@ -191,25 +223,107 @@ class AiringCheckWorker(
     }
 
     companion object {
-        private const val WORK_NAME = "koka_airing_check_3h"
+        private const val WORK_NAME = "koka_airing_check_90m"
+        private const val LEGACY_WORK_NAME = "koka_airing_check_3h"
+        private const val EXACT_WORK_NAME = "koka_airing_exact"
         private const val ANILIST_URL = "https://graphql.anilist.co"
         private const val MAX_AGE_SEC = 12L * 3600L
         private const val MAX_NOTIFIED = 400
+        private const val CHUNK_SIZE = 50
+        private const val MAX_CHUNKS = 4
 
-        fun schedulePeriodic(context: Context) {
-            val constraints = Constraints.Builder()
+        private const val PERIOD_MINUTES = 90L
+        private const val QUIET_START_HOUR = 1 // inclusive, device local time
+        private const val QUIET_END_HOUR = 7 // exclusive
+        private const val EXACT_BUFFER_MS = 5_000L
+        private const val MIN_EXACT_DELAY_MS = 15_000L
+
+        private val runLock = Mutex()
+
+        private fun networkConstraints(): Constraints =
+            Constraints.Builder()
                 .setRequiredNetworkType(NetworkType.CONNECTED)
                 .build()
 
-            val request = PeriodicWorkRequestBuilder<AiringCheckWorker>(3, TimeUnit.HOURS)
-                .setConstraints(constraints)
+        fun schedulePeriodic(context: Context) {
+            val wm = WorkManager.getInstance(context.applicationContext)
+
+            // Old installs still have the 3h job queued under the old name.
+            wm.cancelUniqueWork(LEGACY_WORK_NAME)
+
+            val request = PeriodicWorkRequestBuilder<AiringCheckWorker>(PERIOD_MINUTES, TimeUnit.MINUTES)
+                .setConstraints(networkConstraints())
                 .build()
 
-            WorkManager.getInstance(context.applicationContext).enqueueUniquePeriodicWork(
+            wm.enqueueUniquePeriodicWork(
                 WORK_NAME,
                 ExistingPeriodicWorkPolicy.KEEP,
                 request,
             )
         }
+
+        /**
+         * Queue a one-shot check for the next episode that is due, so alerts land at air
+         * time instead of waiting for the next 90 minute poll. Anything that would fire
+         * during quiet hours is pushed to the moment quiet hours end.
+         * (Android may still delay it a little while the phone is in Doze.)
+         */
+        fun scheduleNextExact(context: Context, pendingJson: String, notifiedJson: String) {
+            val wm = WorkManager.getInstance(context.applicationContext)
+
+            val pending = runCatching { JSONObject(pendingJson) }.getOrElse { JSONObject() }
+            val notified = hashSetOf<String>()
+            runCatching {
+                val arr = JSONArray(notifiedJson)
+                for (i in 0 until arr.length()) {
+                    val key = arr.optString(i)
+                    if (key.isNotBlank()) notified.add(key)
+                }
+            }
+
+            var earliestSec = Long.MAX_VALUE
+            val keys = pending.keys()
+            while (keys.hasNext()) {
+                val key = keys.next()
+                if (key in notified) continue
+                val airingAt = pending.optJSONObject(key)?.optLong("airingAt", 0L) ?: 0L
+                if (airingAt > 0L && airingAt < earliestSec) earliestSec = airingAt
+            }
+
+            if (earliestSec == Long.MAX_VALUE) {
+                wm.cancelUniqueWork(EXACT_WORK_NAME)
+                return
+            }
+
+            val nowMs = System.currentTimeMillis()
+            var triggerMs = earliestSec * 1000L + EXACT_BUFFER_MS
+            if (isQuietHours(triggerMs)) triggerMs = quietEndMs(triggerMs)
+            val delayMs = (triggerMs - nowMs).coerceAtLeast(MIN_EXACT_DELAY_MS)
+
+            val request = OneTimeWorkRequestBuilder<AiringCheckWorker>()
+                .setInitialDelay(delayMs, TimeUnit.MILLISECONDS)
+                .setConstraints(networkConstraints())
+                .build()
+
+            wm.enqueueUniqueWork(EXACT_WORK_NAME, ExistingWorkPolicy.REPLACE, request)
+        }
+
+        private fun hourOfDay(ms: Long): Int =
+            Calendar.getInstance().apply { timeInMillis = ms }.get(Calendar.HOUR_OF_DAY)
+
+        private fun isQuietHours(ms: Long): Boolean {
+            val h = hourOfDay(ms)
+            return h >= QUIET_START_HOUR && h < QUIET_END_HOUR
+        }
+
+        /** Only called for a time inside quiet hours, so QUIET_END_HOUR is later the same day. */
+        private fun quietEndMs(ms: Long): Long =
+            Calendar.getInstance().apply {
+                timeInMillis = ms
+                set(Calendar.HOUR_OF_DAY, QUIET_END_HOUR)
+                set(Calendar.MINUTE, 0)
+                set(Calendar.SECOND, 0)
+                set(Calendar.MILLISECOND, 0)
+            }.timeInMillis
     }
 }
