@@ -8,6 +8,8 @@ A calm, full-stack anime and manga tracking workspace with AI news digests, cust
 
   <br/>
 
+  Install Android App ([Release](https://github.com/editinghero/Koka/releases/))
+
 ` Signups currently enabled (ALLOW_SIGNUPS=true) , maybe disabled if abuse is detected `
 
 ---
@@ -103,8 +105,23 @@ A calm, full-stack anime and manga tracking workspace with AI news digests, cust
 ---
 
 ## Install as App
+### Install Android App (Apk)
 
-Koka is a Progressive Web App (PWA) — install it for a native app experience!
+Smooth seemless android wrapper app
+[Check The Latest Release](https://github.com/editinghero/Koka/releases/)
+
+*Features of apk better than pwa-*
+
+- Status Bar Changes Colour With Theme
+- Notification Work And Check Every 1.5hr and Don't Check At Night Time From 1am to 7am, (better battery) so no need to open app to get notifications
+- Pin lock more secure than website
+- monochrome(material you) Android icon
+- Better Haptics With Different Level Of Feedback
+
+
+**or**
+
+### Koka is a Progressive Web App (PWA) — install it for a native app experience! (not need to install apk)
 
 **On Desktop:**
 
