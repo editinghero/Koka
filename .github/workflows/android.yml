@@ -1,0 +1,68 @@
+name: Build Android APK
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "kokaAndroidWrapper/**"
+      - ".github/workflows/android.yml"
+    tags: ["v*"]
+  pull_request:
+    paths:
+      - "kokaAndroidWrapper/**"
+  workflow_dispatch:
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: write # needed only to attach the APK to a release on v* tags
+    defaults:
+      run:
+        working-directory: kokaAndroidWrapper
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      # Installs the Android SDK command-line tools and accepts the licenses so
+      # AGP can download the compileSdk / build-tools it needs.
+      - uses: android-actions/setup-android@v3
+
+      # The project has no Gradle wrapper; AGP 9.1 needs Gradle >= 9.3.1.
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "9.3.1"
+
+      - name: Build release APK
+        run: gradle assembleRelease --stacktrace
+
+      - name: Name the APK
+        run: |
+          mkdir -p dist
+          cp app/build/outputs/apk/release/app-release.apk dist/koka.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: koka-apk
+          path: kokaAndroidWrapper/dist/koka.apk
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Attach APK to GitHub Release (v* tags only)
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" dist/koka.apk --generate-notes --title "Koka $GITHUB_REF_NAME"

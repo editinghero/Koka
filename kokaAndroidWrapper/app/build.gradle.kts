@@ -11,12 +11,26 @@ android {
     applicationId = "com.koka.app"
     minSdk = 24
     targetSdk = 36
-    versionCode = 1
+    // CI bumps this on every build so each new APK installs over the last one.
+    versionCode = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1
     versionName = "1.0"
+  }
+
+  // Fixed key so every build (CI or local) is signed the same way and updates cleanly
+  // over the installed app. Sideload only: the key is public in the repo, so do not
+  // use it for the Play Store.
+  signingConfigs {
+    create("sideload") {
+      storeFile = file("sideload.keystore")
+      storePassword = "android"
+      keyAlias = "koka"
+      keyPassword = "android"
+    }
   }
 
   buildTypes {
     release {
+      signingConfig = signingConfigs.getByName("sideload")
       isCrunchPngs = false
       isMinifyEnabled = false
       proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
