@@ -37,9 +37,12 @@ jobs:
           distribution: temurin
           java-version: 17
 
-      # Installs the Android SDK command-line tools and accepts the licenses so
+      # The runner image already ships the Android SDK. Just accept the licenses so
       # AGP can download the compileSdk / build-tools it needs.
-      - uses: android-actions/setup-android@v3
+      - name: Accept Android SDK licenses
+        run: |
+          SDKMANAGER=$(ls -d "$ANDROID_HOME"/cmdline-tools/*/bin/sdkmanager | sort -V | tail -1)
+          yes | "$SDKMANAGER" --licenses > /dev/null || true
 
       # The project has no Gradle wrapper; AGP 9.1 needs Gradle >= 9.3.1.
       - uses: gradle/actions/setup-gradle@v4
