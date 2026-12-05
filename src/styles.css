@@ -393,8 +393,13 @@ button:not(:disabled):active,
   font-synthesis: weight style;
 }
 
+/* Bold: bolder and a touch larger than body text, but clearly below h3/h4.
+   line-height:1 keeps bold runs from stretching the line box (the paragraph's own
+   line-height still sets the spacing). */
 .md-body strong {
-  font-weight: 600;
+  font-weight: 700;
+  font-size: 1.04em;
+  line-height: 1;
   color: var(--color-foreground);
 }
 
@@ -404,7 +409,7 @@ button:not(:disabled):active,
 
 .md-body strong em,
 .md-body em strong {
-  font-weight: 600;
+  font-weight: 700;
   font-style: italic;
 }
 
@@ -437,6 +442,22 @@ button:not(:disabled):active,
 .md-body h3 {
   font-size: 1rem;
   font-weight: 550;
+}
+
+.md-body h4 {
+  font-size: 0.93rem;
+  font-weight: 600;
+}
+
+.md-body h5 {
+  font-size: 0.88rem;
+  font-weight: 600;
+}
+
+.md-body h6 {
+  font-size: 0.84rem;
+  font-weight: 600;
+  color: var(--color-muted-foreground);
 }
 
 .md-body ul {

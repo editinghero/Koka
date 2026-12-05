@@ -7,6 +7,7 @@ import {
   Heading1,
   Heading2,
   Heading3,
+  Heading4,
   List,
   ListOrdered,
   CheckSquare,
@@ -54,6 +55,7 @@ const TOOL_GROUPS: { name: string; tools: ToolItem[] }[] = [
       { icon: Heading1, label: "Heading 1 (# title)", wrap: ["\n# ", "\n"], defaultText: "Heading 1" },
       { icon: Heading2, label: "Heading 2 (## title)", wrap: ["\n## ", "\n"], defaultText: "Heading 2" },
       { icon: Heading3, label: "Heading 3 (### title)", wrap: ["\n### ", "\n"], defaultText: "Heading 3" },
+      { icon: Heading4, label: "Heading 4 (#### title)", wrap: ["\n#### ", "\n"], defaultText: "Heading 4" },
     ],
   },
   {

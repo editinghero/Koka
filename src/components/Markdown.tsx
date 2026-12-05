@@ -297,11 +297,7 @@ export function Markdown({ children, copyAnimeTitles = false }: MarkdownProps) {
       children: strongChildren,
     }: React.ComponentPropsWithoutRef<"strong">) => {
       if (!copyAnimeTitles) {
-        return (
-          <strong className="font-semibold text-foreground">
-            {strongChildren}
-          </strong>
-        );
+        return <strong>{strongChildren}</strong>;
       }
 
       const titleText = extractText(strongChildren).trim();
@@ -315,8 +311,10 @@ export function Markdown({ children, copyAnimeTitles = false }: MarkdownProps) {
       const containsLink = hasLinkChild(strongChildren);
 
       return (
-        <strong className="font-semibold text-foreground inline-flex items-center gap-0.5 flex-wrap">
-          <span>{strongChildren}</span>
+        // Plain inline <strong>: an inline-flex wrapper made bold titles taller than the
+        // surrounding text and added extra line spacing.
+        <strong>
+          {strongChildren}
           {!containsLink &&
           !isLabel &&
           cleanTitle.length >= 2 &&

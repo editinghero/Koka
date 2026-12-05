@@ -30,7 +30,7 @@ Whether you are writing review summaries, episode logs, reading reactions, or hi
 The notes editor includes a rich toolbar directly above your note for one-click formatting:
 
 - **Text Styling**: **Bold** (`**`), *Italic* (`_`), ***Bold & Italic*** (`***`), ~~Strikethrough~~ (`~~`), and `Inline Code` (`` ` ``).
-- **Headings**: H1 (`#`), H2 (`##`), H3 (`###`).
+- **Headings**: H1 (`#`), H2 (`##`), H3 (`###`), H4 (`####`).
 - **Lists & Checklists**: Bullet list (`-`), numbered list (`1.`), and task checklist (`- [ ]`).
 - **Blocks**: Blockquotes (`>`), multi-line code blocks (`` ``` ``), markdown table template, horizontal dividers (`---`), and line breaks (`<br>`).
 - **Interactive Tools**: 
