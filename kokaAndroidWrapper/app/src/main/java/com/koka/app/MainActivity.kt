@@ -29,6 +29,7 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
 import com.koka.app.notifications.AiringCheckWorker
 import com.koka.app.notifications.AiringSyncStore
@@ -42,6 +43,7 @@ import com.koka.app.web.KokaSiteConfig
 import com.koka.app.web.KokaWebEngine
 import com.koka.app.web.KokaWebViewModel
 import com.koka.app.web.LinkPolicy
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 
@@ -104,6 +106,7 @@ class MainActivity : ComponentActivity() {
 
         lifecycleScope.launch {
             notifPermissionRequestedBefore = airingSyncStore.readSnapshot().permissionRequested
+            askNotificationPermissionOnFirstStart()
         }
 
         webEngine = KokaWebEngine(
@@ -244,6 +247,22 @@ class MainActivity : ComponentActivity() {
                 )
             }
         }
+    }
+
+    /**
+     * Android 13+: ask for notification permission once, right after the first launch.
+     * If the user declines, the in-app toggle can still ask again later.
+     */
+    private suspend fun askNotificationPermissionOnFirstStart() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) return
+        if (KokaNotificationHelper.hasPermission(this) || notifPermissionRequestedBefore) return
+
+        delay(1_000) // let the first frame draw before the system dialog appears
+
+        // Re-check: the web layer may have asked in the meantime.
+        if (KokaNotificationHelper.hasPermission(this) || notifPermissionRequestedBefore) return
+        if (!lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) return
+        notifPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
     }
 
     private fun resolveCurrentNotificationPermission(): String {

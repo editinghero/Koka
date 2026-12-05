@@ -13,7 +13,11 @@ android {
     targetSdk = 36
     // CI bumps this on every build so each new APK installs over the last one.
     versionCode = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1
-    versionName = "1.0"
+    // On a v* tag build (e.g. v1.2.0) the version name becomes 1.2.0; otherwise 1.0.
+    versionName = System.getenv("GITHUB_REF_NAME")
+      ?.takeIf { System.getenv("GITHUB_REF_TYPE") == "tag" }
+      ?.removePrefix("v")
+      ?: "1.0"
   }
 
   // Fixed key so every build (CI or local) is signed the same way and updates cleanly

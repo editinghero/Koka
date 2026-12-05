@@ -123,6 +123,11 @@ class KokaWebEngine(
 ) {
     private val mainHandler = Handler(Looper.getMainLooper())
 
+    // True once the early bridge script is registered to run before page scripts. Every later
+    // re-evaluation of it (commit / finished) is then redundant, so injectAssets() skips it.
+    @Volatile
+    private var earlyJsAtDocumentStart = false
+
     private val earlyJs: String by lazy {
         runCatching {
             context.assets.open("inject/koka_early.js").bufferedReader().use { it.readText() }
@@ -204,6 +209,7 @@ class KokaWebEngine(
                     earlyJs,
                     setOf(KokaSiteConfig.HOME_URL),
                 )
+                earlyJsAtDocumentStart = true
             }
         }
 
@@ -361,7 +367,7 @@ class KokaWebEngine(
     }
 
     fun injectAssets(webView: WebView) {
-        if (earlyJs.isNotBlank()) {
+        if (earlyJs.isNotBlank() && !earlyJsAtDocumentStart) {
             webView.evaluateJavascript(earlyJs, null)
         }
         if (injectedCss.isNotBlank()) {
@@ -375,7 +381,8 @@ class KokaWebEngine(
                     el.id=id;
                     (document.head||document.documentElement).appendChild(el);
                   }
-                  el.textContent=$quotedCss;
+                  var css=$quotedCss;
+                  if(el.textContent!==css){el.textContent=css;}
                 })();
             """.trimIndent()
             webView.evaluateJavascript(cssScript, null)

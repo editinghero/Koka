@@ -7,20 +7,37 @@ import android.os.Vibrator
 import android.os.VibratorManager
 
 /**
- * Direct Vibrator haptics. Much stronger than View.performHapticFeedback(), which only
- * plays the system's lightest "tick" constants and obeys the system touch-feedback toggle.
+ * Direct Vibrator haptics with four strength levels. The injected JS classifies every
+ * tap into one of these kinds:
  *
- * Tuning: if clicks still feel weak on your phone, set USE_PREDEFINED = false. That plays
- * plain amplitude pulses (values below) instead of the OEM's built-in click effects.
+ *   tick    -> LIGHT    nav, tabs, cards, pills, toggles, any other clickable
+ *   key     -> MEDIUM   regular buttons
+ *   confirm -> STRONG   save / add / sync / import / confirm / "+"
+ *   reject  -> REJECT   delete / remove / clear / reset / sign out (double pulse)
+ *
+ * Tuning: remap a level by changing the constants below (TICK < CLICK < HEAVY_CLICK).
+ * If everything still feels weak on your phone, set USE_PREDEFINED = false to play plain
+ * amplitude pulses instead of the OEM's built-in effects.
  */
 object KokaHaptics {
     private const val USE_PREDEFINED = true
 
+    // Predefined effects (Android 10+)
+    private const val EFFECT_LIGHT = VibrationEffect.EFFECT_TICK
+    private const val EFFECT_MEDIUM = VibrationEffect.EFFECT_CLICK
+    private const val EFFECT_STRONG = VibrationEffect.EFFECT_HEAVY_CLICK
+    private const val EFFECT_REJECT = VibrationEffect.EFFECT_DOUBLE_CLICK
+
     // Fallback pulses: (duration ms, amplitude 1..255)
-    private const val TICK_MS = 20L
-    private const val TICK_AMP = 220
-    private const val CONFIRM_MS = 32L
-    private const val CONFIRM_AMP = 255
+    private const val LIGHT_MS = 14L
+    private const val LIGHT_AMP = 150
+    private const val MEDIUM_MS = 22L
+    private const val MEDIUM_AMP = 220
+    private const val STRONG_MS = 34L
+    private const val STRONG_AMP = 255
+
+    private val REJECT_TIMINGS = longArrayOf(0, 28, 45, 28)
+    private val REJECT_AMPLITUDES = intArrayOf(0, 255, 0, 255)
 
     @Volatile
     private var cached: Vibrator? = null
@@ -47,15 +64,22 @@ object KokaHaptics {
     private fun vibrate(v: Vibrator, kind: String) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
             @Suppress("DEPRECATION")
-            v.vibrate(if (kind == "confirm" || kind == "reject") CONFIRM_MS else TICK_MS)
+            v.vibrate(
+                when (kind) {
+                    "tick" -> LIGHT_MS
+                    "confirm", "reject" -> STRONG_MS
+                    else -> MEDIUM_MS
+                },
+            )
             return
         }
 
         if (USE_PREDEFINED && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             val id = when (kind) {
-                "confirm" -> VibrationEffect.EFFECT_HEAVY_CLICK
-                "reject" -> VibrationEffect.EFFECT_DOUBLE_CLICK
-                else -> VibrationEffect.EFFECT_CLICK
+                "tick" -> EFFECT_LIGHT
+                "confirm" -> EFFECT_STRONG
+                "reject" -> EFFECT_REJECT
+                else -> EFFECT_MEDIUM
             }
             v.vibrate(VibrationEffect.createPredefined(id))
             return
@@ -63,26 +87,21 @@ object KokaHaptics {
 
         val hasAmp = v.hasAmplitudeControl()
         val effect = when (kind) {
-            "confirm" -> if (hasAmp) {
-                VibrationEffect.createOneShot(CONFIRM_MS, CONFIRM_AMP)
-            } else {
-                VibrationEffect.createOneShot(CONFIRM_MS, VibrationEffect.DEFAULT_AMPLITUDE)
-            }
+            "tick" -> pulse(LIGHT_MS, LIGHT_AMP, hasAmp)
+            "confirm" -> pulse(STRONG_MS, STRONG_AMP, hasAmp)
             "reject" -> if (hasAmp) {
-                VibrationEffect.createWaveform(
-                    longArrayOf(0, 26, 45, 26),
-                    intArrayOf(0, 255, 0, 255),
-                    -1,
-                )
+                VibrationEffect.createWaveform(REJECT_TIMINGS, REJECT_AMPLITUDES, -1)
             } else {
-                VibrationEffect.createWaveform(longArrayOf(0, 26, 45, 26), -1)
+                VibrationEffect.createWaveform(REJECT_TIMINGS, -1)
             }
-            else -> if (hasAmp) {
-                VibrationEffect.createOneShot(TICK_MS, TICK_AMP)
-            } else {
-                VibrationEffect.createOneShot(TICK_MS, VibrationEffect.DEFAULT_AMPLITUDE)
-            }
+            else -> pulse(MEDIUM_MS, MEDIUM_AMP, hasAmp)
         }
         v.vibrate(effect)
     }
+
+    private fun pulse(ms: Long, amplitude: Int, hasAmplitudeControl: Boolean): VibrationEffect =
+        VibrationEffect.createOneShot(
+            ms,
+            if (hasAmplitudeControl) amplitude else VibrationEffect.DEFAULT_AMPLITUDE,
+        )
 }

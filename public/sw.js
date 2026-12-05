@@ -42,7 +42,14 @@ self.addEventListener("activate", (event) => {
           }),
         ),
       )
-      .then(() => self.clients.claim()),
+      .then(() => self.clients.claim())
+      // Start the page request in parallel with service-worker boot on cold launches.
+      .then(() =>
+        self.registration.navigationPreload
+          ? self.registration.navigationPreload.enable()
+          : undefined,
+      )
+      .catch(() => {}),
   );
 });
 
@@ -95,18 +102,20 @@ self.addEventListener("fetch", (event) => {
   // Skip any other non-GET requests (e.g. server mutations)
   if (request.method !== "GET") return;
 
-  // 2. Navigation requests (HTML Pages) -> Network-first with Shell fallback
+  // 2. Navigation requests (HTML Pages) -> Network-first (using the navigation preload
+  //    response when available) with Shell fallback
   if (request.mode === "navigate") {
     event.respondWith(
-      fetch(request)
-        .then((response) => {
+      (async () => {
+        try {
+          const preloaded = await event.preloadResponse;
+          const response = preloaded || (await fetch(request));
           if (response && response.status === 200) {
             const clone = response.clone();
             caches.open(SHELL_CACHE).then((cache) => cache.put(request, clone));
           }
           return response;
-        })
-        .catch(async () => {
+        } catch {
           const cached = await caches.match(request);
           if (cached) return cached;
           const root = await caches.match("/");
@@ -116,7 +125,8 @@ self.addEventListener("fetch", (event) => {
             statusText: "Offline",
             headers: { "Content-Type": "text/html" },
           });
-        }),
+        }
+      })(),
     );
     return;
   }
