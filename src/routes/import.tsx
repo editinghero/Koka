@@ -1,4 +1,5 @@
 import { createFileRoute } from "@tanstack/react-router";
+import { AniListExporter } from "@/components/AniListExporter";
 import { restoreBackupExtras } from "@/lib/backup-extras";
 import { useEffect, useState } from "react";
 import {
@@ -664,6 +665,8 @@ function ImportPage() {
             </p>
           )}
         </section>
+
+        <AniListExporter />
       </div>
 
       {/* Sync Review Dialog (Merge mode only) */}
