@@ -196,7 +196,7 @@ export function buildMalXml(
     const notes = fractionalScore
       ? existingNotes.trimStart().startsWith("# Fractional Score:")
         ? existingNotes
-        : `# Fractional Score: ${fractionalScore}${existingNotes ? "\n\n" + existingNotes : ""}`
+        : `##Score: ${fractionalScore}${existingNotes ? "\n\n" + existingNotes : ""}`
       : existingNotes;
     const rewatching = r.status === "REPEATING" ? 1 : 0;
     if (isAnime) {
