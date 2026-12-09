@@ -7,7 +7,7 @@
  * them and keeps the exact value in the note as "Fractional Score".
  */
 import { anilist } from "./anilist";
-import type { MediaType } from "./types";
+import type { LibraryEntry, MediaType, Note } from "./types";
 
 export type ExportEntry = {
   type: MediaType;
@@ -194,7 +194,7 @@ export function buildMalXml(
     const fractionalScore = hasScore ? String(r.score) : "";
     const existingNotes = String(r.notes ?? "");
     const notes = fractionalScore
-      ? existingNotes.trimStart().startsWith("# Fractional Score:")
+      ? /^(##Score:|# Fractional Score:)/.test(existingNotes.trimStart())
         ? existingNotes
         : `##Score: ${fractionalScore}${existingNotes ? "\n\n" + existingNotes : ""}`
       : existingNotes;
@@ -260,3 +260,49 @@ ${body}</myanimelist>`;
 /** Number of entries MAL can actually import (they have a MAL id). */
 export const malImportable = (rows: ExportEntry[]) =>
   rows.filter((r) => r.idMal != null).length;
+
+/* ------------------------------------------------ Koka library -> rows */
+
+/** "2024-03-07" (or a full ISO date) -> "2024-03-07"; anything else -> "". */
+function isoDay(d: string | null | undefined): string {
+  const m = /^(\d{4}-\d{2}-\d{2})/.exec(d ?? "");
+  return m ? (m[1] as string) : "";
+}
+
+/**
+ * Koka library entries of one type as export rows, so they can go through the
+ * same MyAnimeList XML writer as an AniList export. Notes are matched by title id.
+ */
+export function libraryToExportEntries(
+  library: LibraryEntry[],
+  notes: Note[],
+  type: MediaType,
+): ExportEntry[] {
+  const noteFor = new Map<number, string>();
+  for (const n of notes) {
+    if ((n.mediaType ?? "ANIME") === type && n.body.trim()) {
+      noteFor.set(n.animeId, n.body);
+    }
+  }
+  const slug = type === "ANIME" ? "anime" : "manga";
+  return library
+    .filter((e) => (e.media.type ?? "ANIME") === type)
+    .map((e) => ({
+      type,
+      status: e.isRewatching ? "REPEATING" : e.status,
+      score: e.score ?? null,
+      progress: e.progress ?? 0,
+      progressVolumes: null,
+      repeat: e.repeat ?? null,
+      priority: null,
+      notes: noteFor.get(e.media.id) ?? "",
+      startedAt: isoDay(e.startedAt),
+      completedAt: isoDay(e.completedAt),
+      title: e.media.title,
+      episodes: e.media.episodes ?? null,
+      chapters: e.media.chapters ?? null,
+      volumes: e.media.volumes ?? null,
+      idMal: e.media.malId ?? null,
+      siteUrl: `https://anilist.co/${slug}/${e.media.id}`,
+    }));
+}

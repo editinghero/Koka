@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { AniListExporter } from "@/components/AniListExporter";
 import { restoreBackupExtras } from "@/lib/backup-extras";
+import { buildMalXml, libraryToExportEntries } from "@/lib/anilist-export";
 import { useEffect, useState } from "react";
 import {
   Loader2,
@@ -8,6 +9,7 @@ import {
   Download,
   RefreshCw,
   FileSpreadsheet,
+  FileCode2,
   Database,
 } from "lucide-react";
 import { PageHeader } from "@/components/AppShell";
@@ -72,6 +74,7 @@ function ImportPage() {
   const { mergeMany, replaceMany, library, all, removeMany } = useLibrary();
   const { notes, all: allNotes, setNotes, mergeNotes, replaceNotes } = useNotes();
   const { settings, update } = useSettings();
+  const [malRounded, setMalRounded] = useState(true);
   const { setProfile } = useUserProfile();
   const { upsertCommunities } = useCommunities();
   const [busy, setBusy] = useState<string | null>(null);
@@ -475,39 +478,6 @@ function ImportPage() {
       <div className="grid gap-4 lg:grid-cols-2">
         <section className="panel p-5">
           <h2 className="font-display text-sm font-semibold">
-            File import (JSON or XML)
-          </h2>
-          <p className="mt-1 text-xs text-muted-foreground">
-            AniList exports, MyAnimeList JSON, MAL/AniList XML exports
-            (including mal-exporter output), a Koka library file or a full Koka
-            backup. Anime and manga entries are detected automatically; list
-            notes, start/finish dates, decimal scores and rewatch counts come
-            along.
-          </p>
-          <label className="mt-4 flex cursor-pointer flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-border py-8 transition-all duration-200 hover:border-primary hover:bg-secondary/40">
-            {busy === "file" ? (
-              <Loader2 className="h-5 w-5 animate-spin text-primary" />
-            ) : (
-              <Upload className="h-5 w-5 text-muted-foreground" />
-            )}
-            <span className="text-xs text-muted-foreground">
-              {busy === "file" ? "Importing…" : "Choose a .json or .xml file"}
-            </span>
-            <input
-              type="file"
-              accept=".json,.xml,application/json,application/xml,text/xml"
-              className="hidden"
-              onChange={(e) => {
-                const f = e.target.files?.[0];
-                if (f) void handleFile(f);
-                e.target.value = "";
-              }}
-            />
-          </label>
-        </section>
-
-        <section className="panel p-5">
-          <h2 className="font-display text-sm font-semibold">
             AniList GraphQL sync
           </h2>
           <p className="mt-1 text-xs text-muted-foreground">
@@ -538,6 +508,39 @@ function ImportPage() {
                 : "Sync from AniList"}
             </Button>
           </div>
+        </section>
+
+        <section className="panel p-5">
+          <h2 className="font-display text-sm font-semibold">
+            File import (JSON or XML)
+          </h2>
+          <p className="mt-1 text-xs text-muted-foreground">
+            AniList exports, MyAnimeList JSON, MAL/AniList XML exports
+            (including mal-exporter output), a Koka library file or a full Koka
+            backup. Anime and manga entries are detected automatically; list
+            notes, start/finish dates, decimal scores and rewatch counts come
+            along.
+          </p>
+          <label className="mt-4 flex cursor-pointer flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-border py-8 transition-all duration-200 hover:border-primary hover:bg-secondary/40">
+            {busy === "file" ? (
+              <Loader2 className="h-5 w-5 animate-spin text-primary" />
+            ) : (
+              <Upload className="h-5 w-5 text-muted-foreground" />
+            )}
+            <span className="text-xs text-muted-foreground">
+              {busy === "file" ? "Importing…" : "Choose a .json or .xml file"}
+            </span>
+            <input
+              type="file"
+              accept=".json,.xml,application/json,application/xml,text/xml"
+              className="hidden"
+              onChange={(e) => {
+                const f = e.target.files?.[0];
+                if (f) void handleFile(f);
+                e.target.value = "";
+              }}
+            />
+          </label>
         </section>
 
         <section className="panel p-5">
@@ -609,6 +612,101 @@ function ImportPage() {
               <Database className="h-3.5 w-3.5" /> Full backup
             </Button>
           </div>
+
+          <div className="mt-5 border-t border-border pt-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <p className="text-sm font-medium">MyAnimeList XML</p>
+                <p className="text-xs text-muted-foreground">
+                  Your whole Koka library in MAL's own import format.
+                </p>
+              </div>
+              <div
+                role="radiogroup"
+                aria-label="XML score format"
+                className="flex rounded-full border border-border p-0.5"
+              >
+                {(
+                  [
+                    [true, "Rounded"],
+                    [false, "Decimals"],
+                  ] as const
+                ).map(([value, label]) => (
+                  <button
+                    key={label}
+                    type="button"
+                    role="radio"
+                    aria-checked={malRounded === value}
+                    onClick={() => setMalRounded(value)}
+                    className={`cursor-pointer rounded-full px-3 py-1 text-xs transition-all duration-200 active:scale-95 ${
+                      malRounded === value
+                        ? "bg-primary text-primary-foreground"
+                        : "text-muted-foreground hover:text-foreground"
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+            </div>
+            <div className="mt-3 flex flex-wrap gap-2">
+              {(["ANIME", "MANGA"] as const).map((type) => {
+                const word = type === "ANIME" ? "anime" : "manga";
+                const rows = libraryToExportEntries(all, allNotes, type);
+                return (
+                  <Button
+                    key={type}
+                    variant="outline"
+                    size="sm"
+                    disabled={!rows.length}
+                    onClick={() => {
+                      downloadFile(
+                        `koka-mal-${word}-${stamp()}.xml`,
+                        buildMalXml(
+                          rows,
+                          type,
+                          settings.anilistUser.trim() || "koka",
+                          malRounded,
+                        ),
+                        "application/xml",
+                      );
+                      toast.success(`MAL ${word} exported`);
+                    }}
+                  >
+                    <FileCode2 className="h-3.5 w-3.5" /> MAL {word}
+                    <span className="text-[10px] text-muted-foreground">
+                      {rows.length.toLocaleString()}
+                    </span>
+                  </Button>
+                );
+              })}
+            </div>
+            <p className="mt-2 text-xs text-muted-foreground">
+              MAL only accepts whole-number scores, so Rounded is the one to
+              import; the exact score is kept in the entry's notes. Entries
+              without a MAL id (mostly manga added by hand) are listed as
+              comments instead.
+            </p>
+          </div>
+
+          <dl className="mt-5 space-y-1.5 border-t border-border pt-4 text-xs text-muted-foreground">
+            <div>
+              <dt className="inline font-medium text-foreground">Library JSON</dt>
+              <dd className="inline"> · the {modeNoun} list you're viewing, to move it or import it back into Koka.</dd>
+            </div>
+            <div>
+              <dt className="inline font-medium text-foreground">Library CSV</dt>
+              <dd className="inline"> · the same list as a spreadsheet (read-only, can't be imported).</dd>
+            </div>
+            <div>
+              <dt className="inline font-medium text-foreground">Notes JSON</dt>
+              <dd className="inline"> · only the {modeNoun} notes.</dd>
+            </div>
+            <div>
+              <dt className="inline font-medium text-foreground">Full backup</dt>
+              <dd className="inline"> · everything, anime and manga: lists, all notes, profile, communities, custom themes and chats. Use it to restore Koka.</dd>
+            </div>
+          </dl>
         </section>
 
         <section className="panel p-5">
