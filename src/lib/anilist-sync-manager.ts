@@ -50,6 +50,7 @@ type AniListSyncState = {
   connected: boolean;
   authMode: AniListAuthMode;
   serverConfigured: boolean;
+  serverClientId: string;
   redirectUri: string;
   clientId: string;
   viewer: AniListViewer | null;
@@ -98,7 +99,9 @@ function writeStorage(key: string, value: string, session = false) {
   }
 }
 
-let implicitToken = readStorage(IMPLICIT_TOKEN_STORAGE_KEY, true);
+let implicitToken =
+  readStorage(IMPLICIT_TOKEN_STORAGE_KEY, false) ||
+  readStorage(IMPLICIT_TOKEN_STORAGE_KEY, true);
 
 let syncState: AniListSyncState = {
   authChecked: false,
@@ -106,6 +109,7 @@ let syncState: AniListSyncState = {
   connected: false,
   authMode: null,
   serverConfigured: false,
+  serverClientId: "",
   redirectUri:
     typeof window !== "undefined"
       ? `${window.location.origin}/auth/anilist/callback`
@@ -285,12 +289,44 @@ async function fetchViewerByImplicitToken(
   };
 }
 
+async function completeImplicitTokenAuth(token: string, showToast = true) {
+  implicitToken = token;
+  writeStorage(IMPLICIT_TOKEN_STORAGE_KEY, token, false);
+  writeStorage(IMPLICIT_TOKEN_STORAGE_KEY, "", true);
+  const viewer = await fetchViewerByImplicitToken(token).catch(() => null);
+  if (viewer) {
+    setSyncState({
+      authChecked: true,
+      connecting: false,
+      connected: true,
+      authMode: "implicit",
+      viewer,
+      authError: null,
+      targetUsername: viewer.name,
+    });
+    if (showToast) toast.success(`Connected as @${viewer.name}`);
+    return true;
+  }
+  implicitToken = "";
+  writeStorage(IMPLICIT_TOKEN_STORAGE_KEY, "", false);
+  writeStorage(IMPLICIT_TOKEN_STORAGE_KEY, "", true);
+  setSyncState({
+    authChecked: true,
+    connecting: false,
+    connected: false,
+    authMode: null,
+    viewer: null,
+    authError: "Could not verify AniList token",
+  });
+  if (showToast) toast.error("Could not verify AniList token");
+  return false;
+}
+
 function bindOAuthWindowListener() {
   if (messageBound || typeof window === "undefined") return;
   messageBound = true;
   window.addEventListener("message", async (event: MessageEvent) => {
     if (event.origin !== window.location.origin) return;
-    if (!popupRef || event.source !== popupRef) return;
     const data = event.data as
       | { type?: string; accessToken?: string; error?: string }
       | undefined;
@@ -305,33 +341,7 @@ function bindOAuthWindowListener() {
     } else if (data.type === "ANILIST_OAUTH_TOKEN" && data.accessToken) {
       stopPopupPoll();
       popupRef = null;
-      implicitToken = data.accessToken;
-      writeStorage(IMPLICIT_TOKEN_STORAGE_KEY, implicitToken, true);
-      const viewer = await fetchViewerByImplicitToken(implicitToken).catch(
-        () => null,
-      );
-      if (viewer) {
-        setSyncState({
-          connecting: false,
-          connected: true,
-          authMode: "implicit",
-          viewer,
-          authError: null,
-          targetUsername: viewer.name,
-        });
-        toast.success(`Connected as @${viewer.name}`);
-      } else {
-        implicitToken = "";
-        writeStorage(IMPLICIT_TOKEN_STORAGE_KEY, "", true);
-        setSyncState({
-          connecting: false,
-          connected: false,
-          authMode: null,
-          viewer: null,
-          authError: "Could not verify AniList token",
-        });
-        toast.error("Could not verify AniList token");
-      }
+      await completeImplicitTokenAuth(data.accessToken, true);
     } else if (data.type === "ANILIST_OAUTH_ERROR") {
       stopPopupPoll();
       popupRef = null;
@@ -340,6 +350,14 @@ function bindOAuthWindowListener() {
       toast.error(errMsg);
     }
   });
+
+  window.addEventListener("storage", (event: StorageEvent) => {
+    if (event.key !== IMPLICIT_TOKEN_STORAGE_KEY || !event.newValue) return;
+    if (event.newValue === implicitToken && syncState.connected) return;
+    stopPopupPoll();
+    popupRef = null;
+    void completeImplicitTokenAuth(event.newValue, true);
+  });
 }
 
 export async function checkAniListAuthStatus() {
@@ -347,6 +365,10 @@ export async function checkAniListAuthStatus() {
   bindOAuthWindowListener();
   const fallbackRedirect = `${window.location.origin}/auth/anilist/callback`;
   const defaultUser = syncState.targetUsername || getSettings().anilistUser || "";
+  const pendingError = readStorage("koka:al_oauth_error", true);
+  if (pendingError) {
+    writeStorage("koka:al_oauth_error", "", true);
+  }
 
   try {
     const res = await fetch("/api/anilist/status", { credentials: "include" });
@@ -354,15 +376,19 @@ export async function checkAniListAuthStatus() {
       const json = (await res.json()) as {
         connected: boolean;
         serverConfigured: boolean;
+        clientId?: string | null;
         redirectUri: string;
         viewer: AniListViewer | null;
       };
+      const serverClientId = (json.clientId ?? "").trim();
+      const serverConfigured = Boolean(json.serverConfigured || serverClientId);
       if (json.connected && json.viewer) {
         setSyncState({
           authChecked: true,
           connected: true,
           authMode: "server",
-          serverConfigured: json.serverConfigured,
+          serverConfigured,
+          serverClientId,
           redirectUri: json.redirectUri || fallbackRedirect,
           viewer: json.viewer,
           authError: null,
@@ -371,7 +397,8 @@ export async function checkAniListAuthStatus() {
         return;
       }
       setSyncState({
-        serverConfigured: json.serverConfigured,
+        serverConfigured,
+        serverClientId,
         redirectUri: json.redirectUri || fallbackRedirect,
       });
     }
@@ -379,23 +406,12 @@ export async function checkAniListAuthStatus() {
     setSyncState({ redirectUri: fallbackRedirect });
   }
 
-  if (implicitToken) {
-    const viewer = await fetchViewerByImplicitToken(implicitToken).catch(
-      () => null,
-    );
-    if (viewer) {
-      setSyncState({
-        authChecked: true,
-        connected: true,
-        authMode: "implicit",
-        viewer,
-        authError: null,
-        targetUsername: viewer.name,
-      });
-      return;
-    }
-    implicitToken = "";
-    writeStorage(IMPLICIT_TOKEN_STORAGE_KEY, "", true);
+  const storedToken =
+    readStorage(IMPLICIT_TOKEN_STORAGE_KEY, false) ||
+    readStorage(IMPLICIT_TOKEN_STORAGE_KEY, true);
+  if (storedToken) {
+    const ok = await completeImplicitTokenAuth(storedToken, false);
+    if (ok) return;
   }
 
   setSyncState({
@@ -403,6 +419,7 @@ export async function checkAniListAuthStatus() {
     connected: false,
     authMode: null,
     viewer: null,
+    authError: pendingError || syncState.authError,
     targetUsername: defaultUser,
   });
 }
@@ -443,30 +460,23 @@ export async function connectAniListOAuth() {
   setSyncState({ connecting: true, authError: null });
 
   try {
-    let authUrl = "";
-    if (syncState.serverConfigured) {
-      const res = await fetch("/api/anilist/auth-url", {
-        credentials: "include",
-      });
-      const json = (await res.json().catch(() => ({}))) as {
-        url?: string;
-        error?: string;
-      };
-      if (!res.ok || !json.url) {
-        throw new Error(json.error || "Could not start AniList OAuth");
+    let cid = (syncState.serverClientId || syncState.clientId).trim();
+    if (!cid) {
+      const res = await fetch("/api/anilist/status", { credentials: "include" }).catch(() => null);
+      if (res && res.ok) {
+        const json = (await res.json().catch(() => ({}))) as { clientId?: string | null };
+        cid = (json.clientId ?? "").trim();
+        if (cid) setSyncState({ serverClientId: cid, serverConfigured: true });
       }
-      authUrl = json.url;
-    } else {
-      const cid = syncState.clientId.trim();
-      if (!cid || !/^\d+$/.test(cid)) {
-        throw new Error("Enter a numeric AniList OAuth Client ID first");
-      }
-      const params = new URLSearchParams({
-        client_id: cid,
-        response_type: "token",
-      });
-      authUrl = `https://anilist.co/api/v2/oauth/authorize?${params.toString()}`;
     }
+    if (!cid || !/^\d+$/.test(cid)) {
+      throw new Error("Enter a numeric AniList OAuth Client ID first");
+    }
+    const params = new URLSearchParams({
+      client_id: cid,
+      response_type: "token",
+    });
+    const authUrl = `https://anilist.co/api/v2/oauth/authorize?${params.toString()}`;
 
     const popup = window.open(
       authUrl,
@@ -474,7 +484,8 @@ export async function connectAniListOAuth() {
       "width=560,height=720",
     );
     if (!popup) {
-      throw new Error("Popup blocked. Allow popups for this site and try again.");
+      window.location.assign(authUrl);
+      return;
     }
 
     popupRef = popup;
@@ -501,7 +512,9 @@ export async function disconnectAniListOAuth() {
     }).catch(() => undefined);
   }
   implicitToken = "";
+  writeStorage(IMPLICIT_TOKEN_STORAGE_KEY, "", false);
   writeStorage(IMPLICIT_TOKEN_STORAGE_KEY, "", true);
+  writeStorage("koka:al_oauth_error", "", true);
   setSyncState({
     connected: false,
     authMode: null,

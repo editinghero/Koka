@@ -169,11 +169,21 @@ function callbackHtml(payload: Record<string, unknown>, message: string): string
     <script>
       (function () {
         var msg = ${safePayload};
+        if (msg && msg.type === "ANILIST_OAUTH_ERROR" && msg.error) {
+          try {
+            window.sessionStorage.setItem("koka:al_oauth_error", String(msg.error));
+          } catch (e) {}
+        }
         if (window.opener) {
-          window.opener.postMessage(msg, window.location.origin);
+          try {
+            window.opener.postMessage(msg, window.location.origin);
+          } catch (e) {}
           window.close();
+          setTimeout(function () {
+            if (!window.closed) window.location.replace("/import");
+          }, 400);
         } else {
-          window.location.href = "/import";
+          window.location.replace("/import");
         }
       })();
     </script>
@@ -190,20 +200,41 @@ function implicitCallbackHtml(): string {
     <script>
       (function () {
         var hash = window.location.hash ? window.location.hash.slice(1) : "";
-        var params = new URLSearchParams(hash);
-        var token = params.get("access_token");
-        var expiresIn = Number(params.get("expires_in") || 0);
-        var err = params.get("error_description") || params.get("error");
+        var hashParams = new URLSearchParams(hash);
+        var queryParams = new URLSearchParams(window.location.search || "");
+        var token = hashParams.get("access_token");
+        var expiresIn = Number(hashParams.get("expires_in") || 0);
+        var err =
+          hashParams.get("error_description") ||
+          hashParams.get("error") ||
+          queryParams.get("error_description") ||
+          queryParams.get("error");
+        try {
+          window.history.replaceState(null, "", window.location.pathname);
+        } catch (e) {}
+        if (token) {
+          try {
+            window.localStorage.setItem("koka:al_oauth_token", token);
+            window.sessionStorage.removeItem("koka:al_oauth_error");
+          } catch (e) {}
+        } else if (err) {
+          try {
+            window.sessionStorage.setItem("koka:al_oauth_error", err);
+          } catch (e) {}
+        }
         var msg = token
           ? { type: "ANILIST_OAUTH_TOKEN", accessToken: token, expiresIn: expiresIn }
           : { type: "ANILIST_OAUTH_ERROR", error: err || "No authorization token received" };
         if (window.opener) {
-          window.opener.postMessage(msg, window.location.origin);
+          try {
+            window.opener.postMessage(msg, window.location.origin);
+          } catch (e) {}
           window.close();
+          setTimeout(function () {
+            if (!window.closed) window.location.replace("/import");
+          }, 400);
         } else {
-          document.getElementById("status").textContent = token
-            ? "Connected. You can close this window."
-            : (err || "Authorization failed.");
+          window.location.replace("/import");
         }
       })();
     </script>
@@ -232,6 +263,7 @@ async function fetchAniListViewer(token: string) {
     headers: {
       "content-type": "application/json",
       accept: "application/json",
+      "user-agent": "Koka/1.0 (+https://koka.pages.dev)",
       authorization: `Bearer ${token}`,
     },
     body: JSON.stringify({
@@ -274,9 +306,10 @@ export async function handleAniListOAuthRequest(
 ): Promise<Response | null> {
   const url = new URL(request.url);
   const path = url.pathname;
-  const clientId = envVar("ANILIST_CLIENT_ID") ?? "";
-  const clientSecret = envVar("ANILIST_CLIENT_SECRET") ?? "";
-  const serverConfigured = Boolean(clientId && clientSecret);
+  const clientId = (envVar("ANILIST_CLIENT_ID") ?? "").trim();
+  const clientSecret = (envVar("ANILIST_CLIENT_SECRET") ?? "").trim();
+  const serverConfigured = Boolean(clientId);
+  const codeGrantConfigured = Boolean(clientId && clientSecret);
   const secure = isSecureRequest(request);
 
   if (path === "/api/anilist/status" && request.method === "GET") {
@@ -287,6 +320,7 @@ export async function handleAniListOAuthRequest(
       return jsonResponse({
         connected: false,
         serverConfigured,
+        clientId: clientId || null,
         redirectUri,
         viewer: null,
       });
@@ -296,6 +330,7 @@ export async function handleAniListOAuthRequest(
       return jsonResponse({
         connected: false,
         serverConfigured,
+        clientId: clientId || null,
         redirectUri,
         viewer: null,
       });
@@ -303,6 +338,7 @@ export async function handleAniListOAuthRequest(
     return jsonResponse({
       connected: true,
       serverConfigured,
+      clientId: clientId || null,
       redirectUri,
       viewer,
     });
@@ -310,7 +346,7 @@ export async function handleAniListOAuthRequest(
 
   if (path === "/api/anilist/auth-url" && request.method === "GET") {
     const redirectUri = getRedirectUri(request);
-    if (!serverConfigured) {
+    if (!codeGrantConfigured) {
       return jsonResponse(
         {
           error:
@@ -353,7 +389,8 @@ export async function handleAniListOAuthRequest(
     (path === "/auth/anilist/callback" || path === "/auth/anilist/callback/") &&
     request.method === "GET"
   ) {
-    const error = url.searchParams.get("error");
+    const error =
+      url.searchParams.get("error_description") || url.searchParams.get("error");
     const code = url.searchParams.get("code");
     const state = url.searchParams.get("state");
 
@@ -398,6 +435,7 @@ export async function handleAniListOAuthRequest(
         headers: {
           "content-type": "application/json",
           accept: "application/json",
+          "user-agent": "Koka/1.0 (+https://koka.pages.dev)",
         },
         body: JSON.stringify({
           grant_type: "authorization_code",
@@ -416,7 +454,9 @@ export async function handleAniListOAuthRequest(
 
       if (!tokenRes.ok || !tokenJson.access_token) {
         throw new Error(
-          tokenJson.message || tokenJson.error || "Token exchange failed",
+          tokenJson.message ||
+            tokenJson.error ||
+            `Token exchange failed (HTTP ${tokenRes.status})`,
         );
       }
 
@@ -505,6 +545,7 @@ export async function handleAniListOAuthRequest(
         headers: {
           "content-type": "application/json",
           accept: "application/json",
+          "user-agent": "Koka/1.0 (+https://koka.pages.dev)",
           authorization: `Bearer ${token}`,
         },
         body: JSON.stringify({
