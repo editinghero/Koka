@@ -134,9 +134,13 @@ function ImportPage() {
             AniList GraphQL sync
           </h2>
           <p className="mt-1 text-xs text-muted-foreground">
-            Pull your public anime and manga lists live from the AniList API —
-            notes, decimal scores, dates and rewatches included. No login
-            needed.
+            Pull public anime and manga lists from any username — notes, decimal
+            scores, dates and rewatches included. No login needed.
+          </p>
+          <p className="mt-1.5 text-[11px] text-muted-foreground/85">
+            Public profiles and visible entries only — cannot read private
+            profiles, hidden entries, or push changes back. Use AniList OAuth
+            sync below for those.
           </p>
           <div className="mt-4 space-y-2">
             <Label htmlFor="user">AniList username</Label>

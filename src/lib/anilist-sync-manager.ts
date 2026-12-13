@@ -717,20 +717,12 @@ export async function prepareAniListSyncPlan() {
     return;
   }
 
-  if (syncState.direction !== "pull" && (!syncState.connected || !syncState.viewer)) {
-    toast.error("Connect AniList OAuth before syncing to your AniList account");
+  if (!syncState.connected || !syncState.viewer) {
+    toast.error("Connect AniList OAuth first to sync your account");
     return;
   }
 
-  const target =
-    syncState.direction !== "pull"
-      ? syncState.viewer!.name
-      : syncState.targetUsername.trim() || syncState.viewer?.name || "";
-
-  if (!target) {
-    toast.error("Enter the AniList username to pull from");
-    return;
-  }
+  const target = syncState.viewer.name;
 
   setSyncState({
     phase: "planning",

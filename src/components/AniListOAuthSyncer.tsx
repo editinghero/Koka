@@ -27,11 +27,9 @@ import {
   setAniListSyncDialogOpen,
   setSyncDirection,
   setSyncScope,
-  setSyncTargetUsername,
   useAniListSync,
 } from "@/lib/anilist-sync-manager";
 import type { SyncDirection, SyncScope } from "@/lib/anilist-oauth-sync";
-import { useSettings } from "@/lib/store";
 import { cn } from "@/lib/utils";
 
 const DIRECTIONS: {
@@ -63,7 +61,6 @@ const SCOPES: { value: SyncScope; label: string }[] = [
 ];
 
 export function AniListOAuthSyncer() {
-  const { settings } = useSettings();
   const sync = useAniListSync();
   const [copiedUri, setCopiedUri] = useState(false);
 
@@ -73,26 +70,13 @@ export function AniListOAuthSyncer() {
     }
   }, [sync.authChecked]);
 
-  useEffect(() => {
-    if (sync.viewer?.name && !sync.targetUsername) {
-      setSyncTargetUsername(sync.viewer.name);
-    } else if (sync.direction === "pull" && !sync.targetUsername && settings.anilistUser) {
-      setSyncTargetUsername(settings.anilistUser);
-    }
-  }, [settings.anilistUser, sync.direction, sync.targetUsername, sync.viewer?.name]);
-
   const isActiveRun =
     sync.phase === "running" ||
     sync.phase === "rate_limited" ||
     sync.phase === "paused" ||
     sync.phase === "planning";
 
-  const requiresOAuth = sync.direction !== "pull";
-  const canStartSync =
-    !isActiveRun &&
-    (requiresOAuth
-      ? Boolean(sync.connected && sync.viewer)
-      : Boolean(sync.targetUsername.trim() || sync.viewer?.name));
+  const canStartSync = !isActiveRun && Boolean(sync.connected && sync.viewer);
 
   const copyCallbackUri = async () => {
     if (!sync.redirectUri) return;
@@ -117,8 +101,8 @@ export function AniListOAuthSyncer() {
             AniList OAuth sync
           </h2>
           <p className="mt-1 text-xs text-muted-foreground">
-            Sign in with AniList OAuth to push, pull, or two-way sync directly
-            with your connected account with limit checks and background sync.
+            Sign in with AniList OAuth to push, pull, or two-way sync your own
+            account — including private profiles and hidden entries.
           </p>
         </div>
 
@@ -269,63 +253,27 @@ export function AniListOAuthSyncer() {
         </div>
 
         <div className="space-y-2">
-          {requiresOAuth ? (
-            <>
-              <Label>Target AniList account</Label>
-              <div
-                data-testid="oauth-target-account"
-                className="flex h-9 items-center justify-between gap-2 rounded-lg border border-border bg-secondary/30 px-3 text-xs"
-              >
-                {sync.connected && sync.viewer ? (
-                  <>
-                    <span className="flex min-w-0 items-center gap-2 font-medium text-foreground">
-                      <UserCheck className="h-3.5 w-3.5 shrink-0 text-primary" />
-                      <span className="truncate">@{sync.viewer.name}</span>
-                    </span>
-                    <span className="shrink-0 text-[11px] text-muted-foreground">
-                      Signed-in account
-                    </span>
-                  </>
-                ) : (
-                  <span className="truncate text-muted-foreground">
-                    Connect AniList OAuth above to push to your account
-                  </span>
-                )}
-              </div>
-            </>
-          ) : (
-            <>
-              <div className="flex items-center justify-between gap-2">
-                <Label htmlFor="oauth-sync-username">
-                  AniList username to pull
-                </Label>
-                {sync.viewer &&
-                sync.targetUsername.trim().toLowerCase() !==
-                  sync.viewer.name.toLowerCase() ? (
-                  <button
-                    type="button"
-                    onClick={() => setSyncTargetUsername(sync.viewer!.name)}
-                    className="cursor-pointer text-[11px] font-medium text-primary hover:underline"
-                  >
-                    Use @{sync.viewer.name}
-                  </button>
-                ) : null}
-              </div>
-              <Input
-                id="oauth-sync-username"
-                value={sync.targetUsername}
-                onChange={(e) => setSyncTargetUsername(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" && canStartSync) {
-                    void prepareAniListSyncPlan();
-                  }
-                }}
-                placeholder={sync.viewer?.name || "e.g. kokaneko"}
-                autoCapitalize="none"
-                spellCheck={false}
-              />
-            </>
-          )}
+          <Label>AniList account</Label>
+          <div
+            data-testid="oauth-target-account"
+            className="flex h-9 items-center justify-between gap-2 rounded-lg border border-border bg-secondary/30 px-3 text-xs"
+          >
+            {sync.connected && sync.viewer ? (
+              <>
+                <span className="flex min-w-0 items-center gap-2 font-medium text-foreground">
+                  <UserCheck className="h-3.5 w-3.5 shrink-0 text-primary" />
+                  <span className="truncate">@{sync.viewer.name}</span>
+                </span>
+                <span className="shrink-0 text-[11px] text-muted-foreground">
+                  Signed-in account
+                </span>
+              </>
+            ) : (
+              <span className="truncate text-muted-foreground">
+                Connect AniList above to sync your account
+              </span>
+            )}
+          </div>
         </div>
       </div>
 
