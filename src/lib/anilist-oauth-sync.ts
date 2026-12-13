@@ -164,6 +164,33 @@ export function isValidIsoDate(iso: string | null | undefined): boolean {
   return parseIsoToFuzzyDate(iso) !== null;
 }
 
+export function normalizeIsoDate(iso: string | null | undefined): string | null {
+  const parsed = parseIsoToFuzzyDate(iso);
+  if (!parsed || !parsed.year) return null;
+  const pad = (n: number | null) => String(n ?? 1).padStart(2, "0");
+  return `${parsed.year}-${pad(parsed.month)}-${pad(parsed.day)}`;
+}
+
+export function normalizeComparableScore(
+  score: number | null | undefined,
+): number | null {
+  if (score === null || score === undefined || !Number.isFinite(score) || score <= 0) {
+    return null;
+  }
+  return Math.round(score * 10) / 10;
+}
+
+export function normalizeComparableRepeat(repeat: number | null | undefined): number {
+  if (repeat === null || repeat === undefined || !Number.isFinite(repeat) || repeat <= 0) {
+    return 0;
+  }
+  return Math.floor(repeat);
+}
+
+export function normalizeNoteText(body: string | null | undefined): string {
+  return (body ?? "").replace(/\r\n/g, "\n").trim();
+}
+
 export function effectiveAniListStatus(entry: LibraryEntry): WatchStatus {
   if (entry.isRewatching) return "REPEATING";
   return entry.status;
@@ -323,9 +350,22 @@ export function validateEntryForAniList(
   return issues;
 }
 
+function resolveKnownTotal(
+  source: LibraryEntry,
+  target?: LibraryEntry,
+): number | null {
+  const isManga =
+    source.media.type === "MANGA" || target?.media.type === "MANGA";
+  const total = isManga
+    ? (source.media.chapters ?? target?.media.chapters ?? null)
+    : (source.media.episodes ?? target?.media.episodes ?? null);
+  return total && total > 0 ? total : null;
+}
+
 function compareEntries(
   source: LibraryEntry,
   target: LibraryEntry,
+  options?: { forAniListTarget?: boolean },
 ): FieldDiff[] {
   const diffs: FieldDiff[] = [];
   const srcStatus = effectiveAniListStatus(source);
@@ -339,16 +379,25 @@ function compareEntries(
       newVal: srcStatus,
     });
   }
-  if ((target.progress ?? 0) !== (source.progress ?? 0)) {
+
+  const knownTotal = resolveKnownTotal(source, target);
+  const rawSrcProgress = Math.max(0, Math.floor(source.progress ?? 0));
+  const rawTgtProgress = Math.max(0, Math.floor(target.progress ?? 0));
+  const srcProgress =
+    options?.forAniListTarget && srcStatus === "COMPLETED" && knownTotal
+      ? knownTotal
+      : rawSrcProgress;
+
+  if (rawTgtProgress !== srcProgress) {
     diffs.push({
       field: "progress",
       label: "Progress",
-      oldVal: target.progress ?? 0,
-      newVal: source.progress ?? 0,
+      oldVal: rawTgtProgress,
+      newVal: srcProgress,
     });
   }
-  const oldScore = target.score ?? null;
-  const newScore = source.score ?? null;
+  const oldScore = normalizeComparableScore(target.score);
+  const newScore = normalizeComparableScore(source.score);
   if (oldScore !== newScore) {
     diffs.push({
       field: "score",
@@ -357,8 +406,8 @@ function compareEntries(
       newVal: newScore,
     });
   }
-  const oldStarted = target.startedAt ?? null;
-  const newStarted = source.startedAt ?? null;
+  const oldStarted = normalizeIsoDate(target.startedAt);
+  const newStarted = normalizeIsoDate(source.startedAt);
   if (oldStarted !== newStarted) {
     diffs.push({
       field: "startedAt",
@@ -368,8 +417,8 @@ function compareEntries(
       isDate: true,
     });
   }
-  const oldCompleted = target.completedAt ?? null;
-  const newCompleted = source.completedAt ?? null;
+  const oldCompleted = normalizeIsoDate(target.completedAt);
+  const newCompleted = normalizeIsoDate(source.completedAt);
   if (oldCompleted !== newCompleted) {
     diffs.push({
       field: "completedAt",
@@ -379,8 +428,8 @@ function compareEntries(
       isDate: true,
     });
   }
-  const oldRepeat = target.repeat ?? null;
-  const newRepeat = source.repeat ?? null;
+  const oldRepeat = normalizeComparableRepeat(target.repeat);
+  const newRepeat = normalizeComparableRepeat(source.repeat);
   if (oldRepeat !== newRepeat) {
     diffs.push({
       field: "repeat",
@@ -482,13 +531,13 @@ export function buildAniListSyncPlan(input: {
           defaultIncluded: !hasBlockingError,
         });
       } else if (local && remote) {
-        const fieldChanges = compareEntries(local, remote.entry);
-        const oldBody = remoteNote?.body ?? "";
-        const newBody = localNote?.body ?? "";
+        const fieldChanges = compareEntries(local, remote.entry, {
+          forAniListTarget: true,
+        });
+        const oldBody = normalizeNoteText(remoteNote?.body);
+        const newBody = normalizeNoteText(localNote?.body);
         const noteDiff =
-          oldBody.trim() !== newBody.trim()
-            ? computeNoteDiff(oldBody, newBody)
-            : undefined;
+          oldBody !== newBody ? computeNoteDiff(oldBody, newBody) : undefined;
         if (fieldChanges.length === 0 && !noteDiff?.hasDiff) {
           unchangedCount++;
           continue;
@@ -585,12 +634,10 @@ export function buildAniListSyncPlan(input: {
         });
       } else if (remote && local) {
         const fieldChanges = compareEntries(remote.entry, local);
-        const oldBody = localNote?.body ?? "";
-        const newBody = remoteNote?.body ?? "";
+        const oldBody = normalizeNoteText(localNote?.body);
+        const newBody = normalizeNoteText(remoteNote?.body);
         const noteDiff =
-          oldBody.trim() !== newBody.trim()
-            ? computeNoteDiff(oldBody, newBody)
-            : undefined;
+          oldBody !== newBody ? computeNoteDiff(oldBody, newBody) : undefined;
         if (fieldChanges.length === 0 && !noteDiff?.hasDiff) {
           unchangedCount++;
           continue;
@@ -699,20 +746,18 @@ export function buildAniListSyncPlan(input: {
         : "anilist_to_koka";
       const fieldChanges =
         chosenDir === "koka_to_anilist"
-          ? compareEntries(local, remote.entry)
+          ? compareEntries(local, remote.entry, { forAniListTarget: true })
           : compareEntries(remote.entry, local);
       const oldBody =
         chosenDir === "koka_to_anilist"
-          ? (remoteNote?.body ?? "")
-          : (localNote?.body ?? "");
+          ? normalizeNoteText(remoteNote?.body)
+          : normalizeNoteText(localNote?.body);
       const newBody =
         chosenDir === "koka_to_anilist"
-          ? (localNote?.body ?? "")
-          : (remoteNote?.body ?? "");
+          ? normalizeNoteText(localNote?.body)
+          : normalizeNoteText(remoteNote?.body);
       const noteDiff =
-        oldBody.trim() !== newBody.trim()
-          ? computeNoteDiff(oldBody, newBody)
-          : undefined;
+        oldBody !== newBody ? computeNoteDiff(oldBody, newBody) : undefined;
 
       if (fieldChanges.length === 0 && !noteDiff?.hasDiff) {
         unchangedCount++;
@@ -795,20 +840,20 @@ export function flipPlanItemDirection(
         : "koka_to_anilist";
     const fieldChanges =
       nextDir === "koka_to_anilist"
-        ? compareEntries(item.localEntry, item.remoteEntry)
+        ? compareEntries(item.localEntry, item.remoteEntry, {
+            forAniListTarget: true,
+          })
         : compareEntries(item.remoteEntry, item.localEntry);
     const oldBody =
       nextDir === "koka_to_anilist"
-        ? (item.remoteNote?.body ?? "")
-        : (item.localNote?.body ?? "");
+        ? normalizeNoteText(item.remoteNote?.body)
+        : normalizeNoteText(item.localNote?.body);
     const newBody =
       nextDir === "koka_to_anilist"
-        ? (item.localNote?.body ?? "")
-        : (item.remoteNote?.body ?? "");
+        ? normalizeNoteText(item.localNote?.body)
+        : normalizeNoteText(item.remoteNote?.body);
     const noteDiff =
-      oldBody.trim() !== newBody.trim()
-        ? computeNoteDiff(oldBody, newBody)
-        : undefined;
+      oldBody !== newBody ? computeNoteDiff(oldBody, newBody) : undefined;
     const issues =
       nextDir === "koka_to_anilist"
         ? validateEntryForAniList(item.localEntry, item.localNote?.body, viewer)
@@ -966,19 +1011,34 @@ function finalizePlan(input: {
 export function buildSaveMediaListVariables(
   entry: LibraryEntry,
   noteBody: string | undefined,
-  options: { includeNotes: boolean; autoClampLimits: boolean },
+  options: {
+    includeNotes: boolean;
+    autoClampLimits: boolean;
+    knownTotal?: number | null;
+    clearEmptyNotes?: boolean;
+    clearEmptyStartedAt?: boolean;
+    clearEmptyCompletedAt?: boolean;
+    clearNotesAsNull?: boolean;
+  },
 ): Record<string, unknown> {
+  const status = effectiveAniListStatus(entry);
   const vars: Record<string, unknown> = {
     mediaId: entry.media.id,
-    status: effectiveAniListStatus(entry),
+    status,
   };
 
+  const maxKnown =
+    (entry.media.type === "MANGA"
+      ? entry.media.chapters ?? null
+      : entry.media.episodes ?? null) ??
+    options.knownTotal ??
+    null;
+
   let progress = Math.max(0, Math.floor(entry.progress ?? 0));
+  if (status === "COMPLETED" && maxKnown && maxKnown > 0) {
+    progress = maxKnown;
+  }
   if (options.autoClampLimits) {
-    const maxKnown =
-      entry.media.type === "MANGA"
-        ? entry.media.chapters ?? null
-        : entry.media.episodes ?? null;
     if (maxKnown && maxKnown > 0 && progress > maxKnown) {
       progress = maxKnown;
     }
@@ -988,7 +1048,7 @@ export function buildSaveMediaListVariables(
   }
   vars["progress"] = progress;
 
-  if (entry.score !== null && entry.score !== undefined) {
+  if (entry.score !== null && entry.score !== undefined && entry.score > 0) {
     const clampedScore = options.autoClampLimits
       ? Math.min(ANILIST_SCORE_MAX, Math.max(0, entry.score))
       : entry.score;
@@ -997,24 +1057,35 @@ export function buildSaveMediaListVariables(
     vars["scoreRaw"] = 0;
   }
 
-  if (entry.repeat !== null && entry.repeat !== undefined) {
-    vars["repeat"] = options.autoClampLimits
-      ? Math.min(ANILIST_REPEAT_MAX, Math.max(0, Math.floor(entry.repeat)))
-      : Math.floor(entry.repeat);
-  }
+  const repeatVal = normalizeComparableRepeat(entry.repeat);
+  vars["repeat"] = options.autoClampLimits
+    ? Math.min(ANILIST_REPEAT_MAX, repeatVal)
+    : repeatVal;
 
   const startedAt = parseIsoToFuzzyDate(entry.startedAt);
-  if (startedAt) vars["startedAt"] = startedAt;
+  if (startedAt) {
+    vars["startedAt"] = startedAt;
+  } else if (options.clearEmptyStartedAt) {
+    vars["startedAt"] = { year: null, month: null, day: null };
+  }
 
   const completedAt = parseIsoToFuzzyDate(entry.completedAt);
-  if (completedAt) vars["completedAt"] = completedAt;
+  if (completedAt) {
+    vars["completedAt"] = completedAt;
+  } else if (options.clearEmptyCompletedAt) {
+    vars["completedAt"] = { year: null, month: null, day: null };
+  }
 
-  if (options.includeNotes && noteBody !== undefined) {
-    const clean = noteBody.trim();
-    vars["notes"] =
-      options.autoClampLimits && clean.length > ANILIST_NOTES_MAX_CHARS
-        ? clean.slice(0, ANILIST_NOTES_MAX_CHARS)
-        : clean;
+  if (options.includeNotes) {
+    const clean = normalizeNoteText(noteBody);
+    if (clean) {
+      vars["notes"] =
+        options.autoClampLimits && clean.length > ANILIST_NOTES_MAX_CHARS
+          ? clean.slice(0, ANILIST_NOTES_MAX_CHARS)
+          : clean;
+    } else if (options.clearEmptyNotes || noteBody !== undefined) {
+      vars["notes"] = options.clearNotesAsNull ? null : "";
+    }
   }
 
   return vars;

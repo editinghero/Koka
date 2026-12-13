@@ -198,3 +198,92 @@ test("buildAniListSyncPlan tracks note diffs and flags shortened notes", () => {
   assert.equal(plan.items[0]?.isShortenedNote, true);
   assert.equal(plan.items[0]?.noteDiff?.removedCount, 2);
 });
+
+test("buildAniListSyncPlan ignores phantom diffs for repeat null vs 0, unpadded dates, score 0 vs null, and completed manga progress 0", () => {
+  const localEntries: LibraryEntry[] = [
+    makeEntry({
+      media: { id: 49007, type: "MANGA", title: "B Gata H Kei", chapters: null, episodes: null },
+      status: "COMPLETED",
+      progress: 0,
+      score: 0,
+      repeat: null,
+      startedAt: "2024-5-1",
+      completedAt: null,
+    }),
+  ];
+  const remoteEntries: AniListRemoteEntry[] = [
+    {
+      listEntryId: 888,
+      entry: makeEntry({
+        media: { id: 49007, type: "MANGA", title: "B Gata H Kei", chapters: 315, episodes: null },
+        status: "COMPLETED",
+        progress: 315,
+        score: null,
+        repeat: 0,
+        startedAt: "2024-05-01",
+        completedAt: null,
+      }),
+    },
+  ];
+  const pushPlan = buildAniListSyncPlan({
+    localEntries,
+    localNotes: [],
+    remoteEntries,
+    direction: "push",
+    scope: "ALL",
+    targetUsername: "kokaneko",
+    viewer: { ...viewer, scoreFormat: "POINT_10_DECIMAL" },
+  });
+  assert.equal(pushPlan.items.length, 0);
+  assert.equal(pushPlan.summary.unchangedCount, 1);
+
+  const pullPlan = buildAniListSyncPlan({
+    localEntries,
+    localNotes: [],
+    remoteEntries,
+    direction: "pull",
+    scope: "ALL",
+    targetUsername: "kokaneko",
+    viewer: { ...viewer, scoreFormat: "POINT_10_DECIMAL" },
+  });
+  assert.equal(pullPlan.items.length, 1);
+  assert.equal(pullPlan.items[0]?.fieldChanges[0]?.field, "progress");
+  assert.equal(pullPlan.items[0]?.fieldChanges[0]?.newVal, 315);
+});
+
+test("buildSaveMediaListVariables explicitly clears notes and dates and normalizes repeat and completed progress", () => {
+  const entry = makeEntry({
+    media: { id: 45035, type: "MANGA", title: "Isuca", chapters: null, episodes: null },
+    status: "COMPLETED",
+    progress: 0,
+    score: null,
+    repeat: null,
+    startedAt: null,
+    completedAt: null,
+  });
+
+  const vars = buildSaveMediaListVariables(entry, undefined, {
+    includeNotes: true,
+    autoClampLimits: true,
+    knownTotal: 66,
+    clearEmptyNotes: true,
+    clearEmptyStartedAt: true,
+    clearEmptyCompletedAt: true,
+  });
+
+  assert.equal(vars["progress"], 66);
+  assert.equal(vars["scoreRaw"], 0);
+  assert.equal(vars["repeat"], 0);
+  assert.equal(vars["notes"], "");
+  assert.deepEqual(vars["startedAt"], { year: null, month: null, day: null });
+  assert.deepEqual(vars["completedAt"], { year: null, month: null, day: null });
+
+  const nullNoteVars = buildSaveMediaListVariables(entry, undefined, {
+    includeNotes: true,
+    autoClampLimits: true,
+    clearEmptyNotes: true,
+    clearNotesAsNull: true,
+  });
+  assert.equal(nullNoteVars["notes"], null);
+});
+

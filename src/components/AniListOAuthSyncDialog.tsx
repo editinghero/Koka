@@ -952,6 +952,7 @@ export function AniListOAuthSyncDialog() {
                 <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted-foreground">
                   <div className="flex flex-wrap items-center gap-3">
                     <span>Synced: {sync.succeeded}</span>
+                    {sync.skipped > 0 ? <span>Skipped: {sync.skipped}</span> : null}
                     <span
                       className={
                         sync.failed > 0 ? "font-medium text-destructive" : ""
@@ -1009,6 +1010,8 @@ export function AniListOAuthSyncDialog() {
                         <div className="flex flex-wrap items-center gap-1.5">
                           {r.status === "failed" ? (
                             <XCircle className="h-3.5 w-3.5 shrink-0 text-destructive" />
+                          ) : r.status === "skipped" ? (
+                            <Clock className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
                           ) : (
                             <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-primary" />
                           )}
@@ -1021,7 +1024,14 @@ export function AniListOAuthSyncDialog() {
                           />
                         </div>
                         {r.message ? (
-                          <p className="mt-1 break-words text-[11px] text-destructive">
+                          <p
+                            className={cn(
+                              "mt-1 break-words text-[11px]",
+                              r.status === "failed"
+                                ? "text-destructive"
+                                : "text-muted-foreground",
+                            )}
+                          >
                             {r.message}
                           </p>
                         ) : null}
@@ -1030,7 +1040,7 @@ export function AniListOAuthSyncDialog() {
                         variant="secondary"
                         className="shrink-0 text-[10px] capitalize"
                       >
-                        {r.changeType}
+                        {r.status === "skipped" ? "skipped" : r.changeType}
                       </Badge>
                     </div>
                   ))}

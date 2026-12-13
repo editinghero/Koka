@@ -169,12 +169,35 @@ function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
 }
 
+type GraphQLErrorItem = {
+  message: string;
+  status?: number;
+  validation?: Record<string, string[]>;
+};
+
 type GraphQLResponse<T> = {
   status: number;
   data: T | null;
-  errors: { message: string; status?: number }[] | null;
+  errors: GraphQLErrorItem[] | null;
   rateLimit: AniListRateLimitInfo;
 };
+
+function formatGraphQLErrors(errors: GraphQLErrorItem[]): string {
+  return errors
+    .map((e) => {
+      if (e.validation && typeof e.validation === "object") {
+        const details = Object.entries(e.validation)
+          .flatMap(([field, msgs]) =>
+            Array.isArray(msgs) ? msgs.map((m) => `${field}: ${m}`) : [],
+          )
+          .filter(Boolean);
+        if (details.length > 0) return details.join("; ");
+      }
+      return e.message;
+    })
+    .filter(Boolean)
+    .join("; ");
+}
 
 async function runAuthedGraphQL<T>(
   query: string,
@@ -184,13 +207,14 @@ async function runAuthedGraphQL<T>(
     const res = await fetch("/api/anilist/graphql", {
       method: "POST",
       credentials: "include",
+      cache: "no-store",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({ query, variables }),
     });
     const payload = (await res.json().catch(() => ({}))) as {
       status?: number;
       data?: T | null;
-      errors?: { message: string; status?: number }[] | null;
+      errors?: GraphQLErrorItem[] | null;
       error?: string;
       rateLimit?: AniListRateLimitInfo;
     };
@@ -215,6 +239,7 @@ async function runAuthedGraphQL<T>(
 
   const res = await fetch(ANILIST_ENDPOINT, {
     method: "POST",
+    cache: "no-store",
     headers: {
       "content-type": "application/json",
       accept: "application/json",
@@ -225,7 +250,7 @@ async function runAuthedGraphQL<T>(
 
   const payload = (await res.json().catch(() => ({}))) as {
     data?: T | null;
-    errors?: { message: string; status?: number }[] | null;
+    errors?: GraphQLErrorItem[] | null;
   };
 
   return {
@@ -528,8 +553,8 @@ export async function disconnectAniListOAuth() {
 }
 
 const REMOTE_LIST_QUERY = `
-query ($user: String, $type: MediaType) {
-  MediaListCollection(userName: $user, type: $type) {
+query ($user: String, $userId: Int, $type: MediaType) {
+  MediaListCollection(userName: $user, userId: $userId, type: $type) {
     lists {
       name
       isCustomList
@@ -592,22 +617,30 @@ async function fetchRemoteCollection(
   type: MediaType,
 ): Promise<AniListRemoteEntry[]> {
   let payload: RawCollectionPayload | null = null;
+  const isViewerSelf =
+    Boolean(syncState.viewer?.id) &&
+    syncState.viewer!.name.toLowerCase() === username.trim().toLowerCase();
+  const queryVars: Record<string, unknown> = isViewerSelf
+    ? { userId: syncState.viewer!.id, type }
+    : { user: username, type };
+
   if (syncState.connected) {
-    const res = await runAuthedGraphQL<RawCollectionPayload>(REMOTE_LIST_QUERY, {
-      user: username,
-      type,
-    });
+    const res = await runAuthedGraphQL<RawCollectionPayload>(
+      REMOTE_LIST_QUERY,
+      queryVars,
+    );
     if (res.rateLimit) setSyncState({ rateLimit: res.rateLimit });
     if (res.status === 429) {
       throw new Error("AniList rate limit reached while fetching list. Try again in a minute.");
     }
     if (res.errors?.length) {
-      throw new Error(res.errors[0]?.message || `Failed to load ${type} list`);
+      throw new Error(formatGraphQLErrors(res.errors) || `Failed to load ${type} list`);
     }
     payload = res.data;
   } else {
     const res = await fetch(ANILIST_ENDPOINT, {
       method: "POST",
+      cache: "no-store",
       headers: { "content-type": "application/json", accept: "application/json" },
       body: JSON.stringify({
         query: REMOTE_LIST_QUERY,
@@ -616,10 +649,13 @@ async function fetchRemoteCollection(
     });
     const json = (await res.json().catch(() => ({}))) as {
       data?: RawCollectionPayload;
-      errors?: { message: string }[];
+      errors?: GraphQLErrorItem[];
     };
     if (!res.ok || json.errors?.length) {
-      throw new Error(json.errors?.[0]?.message || `AniList error ${res.status}`);
+      throw new Error(
+        (json.errors?.length ? formatGraphQLErrors(json.errors) : "") ||
+          `AniList error ${res.status}`,
+      );
     }
     payload = json.data ?? null;
   }
@@ -637,12 +673,17 @@ async function fetchRemoteCollection(
             new Set([...(existing?.entry.customLists ?? []), listNameLower]),
           )
         : (existing?.entry.customLists ?? []);
+      const parsedScore = Number(e.score);
+      const normalizedScore =
+        Number.isFinite(parsedScore) && parsedScore > 0
+          ? Math.round(parsedScore * 10) / 10
+          : (existing?.entry.score ?? null);
       const entry = {
         media,
         status: e.status ?? existing?.entry.status ?? "PLANNING",
         progress: e.progress ?? existing?.entry.progress ?? 0,
-        score: Number(e.score) || existing?.entry.score || null,
-        repeat: e.repeat ?? existing?.entry.repeat ?? null,
+        score: normalizedScore,
+        repeat: e.repeat ?? existing?.entry.repeat ?? 0,
         startedAt: fuzzyToIso(e.startedAt) ?? existing?.entry.startedAt ?? null,
         completedAt:
           fuzzyToIso(e.completedAt) ?? existing?.entry.completedAt ?? null,
@@ -858,6 +899,10 @@ mutation (
     status
     progress
     score(format: POINT_10_DECIMAL)
+    repeat
+    notes
+    startedAt { year month day }
+    completedAt { year month day }
     updatedAt
   }
 }`;
@@ -868,6 +913,20 @@ mutation ($id: Int) {
     deleted
   }
 }`;
+
+type SavedMediaListPayload = {
+  SaveMediaListEntry?: {
+    id: number;
+    status?: WatchStatus | null;
+    progress?: number | null;
+    score?: number | null;
+    repeat?: number | null;
+    notes?: string | null;
+    startedAt?: { year?: number | null; month?: number | null; day?: number | null } | null;
+    completedAt?: { year?: number | null; month?: number | null; day?: number | null } | null;
+    updatedAt?: number | null;
+  } | null;
+};
 
 async function waitWhilePaused(): Promise<boolean> {
   while (pauseFlag && !cancelFlag) {
@@ -915,6 +974,16 @@ async function executePushItem(
 
   let attempt = 0;
   let sawRateLimit = false;
+  let clearNotesAsNull = false;
+
+  const includeNotes = syncState.includeNotes && applyNote;
+  const clearEmptyNotes = Boolean(item.remoteNote?.body?.trim());
+  const clearEmptyStartedAt = Boolean(item.remoteEntry?.startedAt);
+  const clearEmptyCompletedAt = Boolean(item.remoteEntry?.completedAt);
+  const remoteKnownTotal =
+    item.mediaType === "MANGA"
+      ? (item.remoteEntry?.media.chapters ?? null)
+      : (item.remoteEntry?.media.episodes ?? null);
 
   while (attempt < 3) {
     attempt++;
@@ -922,19 +991,42 @@ async function executePushItem(
       return { ok: false, message: "Cancelled" };
     }
 
-    const res =
+    let res: GraphQLResponse<
+      SavedMediaListPayload & { DeleteMediaListEntry?: { deleted: boolean } | null }
+    >;
+
+    const saveVars =
       item.changeType === "deleted"
-        ? await runAuthedGraphQL<{ DeleteMediaListEntry?: { deleted: boolean } }>(
-            DELETE_ENTRY_MUTATION,
-            { id: item.remoteListEntryId },
-          )
-        : await runAuthedGraphQL<{ SaveMediaListEntry?: { id: number } }>(
-            SAVE_ENTRY_MUTATION,
-            buildSaveMediaListVariables(item.localEntry!, item.localNote?.body, {
-              includeNotes: syncState.includeNotes && applyNote,
-              autoClampLimits: syncState.autoClampLimits,
-            }),
-          );
+        ? null
+        : buildSaveMediaListVariables(item.localEntry!, item.localNote?.body, {
+            includeNotes,
+            autoClampLimits: syncState.autoClampLimits,
+            knownTotal: remoteKnownTotal,
+            clearEmptyNotes,
+            clearEmptyStartedAt,
+            clearEmptyCompletedAt,
+            clearNotesAsNull,
+          });
+
+    try {
+      res =
+        item.changeType === "deleted"
+          ? await runAuthedGraphQL<{ DeleteMediaListEntry?: { deleted: boolean } | null }>(
+              DELETE_ENTRY_MUTATION,
+              { id: item.remoteListEntryId },
+            )
+          : await runAuthedGraphQL<SavedMediaListPayload>(
+              SAVE_ENTRY_MUTATION,
+              saveVars!,
+            );
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : "Network error contacting AniList";
+      if (attempt < 3) {
+        await sleep(1500);
+        continue;
+      }
+      return { ok: false, message: msg, rateLimited: sawRateLimit };
+    }
 
     if (res.rateLimit) {
       setSyncState({ rateLimit: res.rateLimit });
@@ -949,7 +1041,7 @@ async function executePushItem(
     }
 
     if (res.errors && res.errors.length > 0) {
-      const msg = res.errors.map((e) => e.message).join("; ");
+      const msg = formatGraphQLErrors(res.errors) || "AniList GraphQL error";
       if (/too many requests|rate limit/i.test(msg)) {
         sawRateLimit = true;
         const waitSec = computeRetryWaitSeconds(res.rateLimit, attempt);
@@ -968,7 +1060,52 @@ async function executePushItem(
       };
     }
 
-    return { ok: true, rateLimited: sawRateLimit };
+    if (item.changeType === "deleted") {
+      if (res.data?.DeleteMediaListEntry?.deleted !== true) {
+        return {
+          ok: false,
+          message: "AniList did not confirm entry deletion",
+          rateLimited: sawRateLimit,
+        };
+      }
+      return { ok: true, rateLimited: sawRateLimit };
+    }
+
+    const saved = res.data?.SaveMediaListEntry;
+    if (!saved?.id) {
+      return {
+        ok: false,
+        message: "AniList did not return a saved list entry",
+        rateLimited: sawRateLimit,
+      };
+    }
+
+    const wantedClearNote =
+      includeNotes &&
+      clearEmptyNotes &&
+      !(item.localNote?.body?.trim());
+    if (wantedClearNote && saved.notes?.trim() && !clearNotesAsNull && attempt < 3) {
+      clearNotesAsNull = true;
+      continue;
+    }
+
+    const notes: string[] = [];
+    if (
+      typeof saveVars?.["progress"] === "number" &&
+      typeof saved.progress === "number" &&
+      saved.progress !== saveVars["progress"]
+    ) {
+      notes.push(`AniList kept progress at ${saved.progress}`);
+    }
+    if (wantedClearNote && saved.notes?.trim()) {
+      notes.push("AniList did not clear existing note");
+    }
+
+    return {
+      ok: true,
+      ...(notes.length > 0 ? { message: notes.join("; ") } : {}),
+      rateLimited: sawRateLimit,
+    };
   }
 
   return {
@@ -1062,6 +1199,30 @@ export async function runAniListSync(overrideItems?: AniListSyncPlanItem[]) {
         processed: syncState.processed + 1,
         succeeded: syncState.succeeded + 1,
         results: [resEntry, ...syncState.results],
+      });
+      continue;
+    }
+
+    if (
+      item.changeType === "updated" &&
+      item.fieldChanges.length === 0 &&
+      !(syncState.includeNotes && shouldApplyNote)
+    ) {
+      const skippedEntry: SyncExecutionItemResult = {
+        key: item.key,
+        mediaId: item.mediaId,
+        mediaType: item.mediaType,
+        title: item.title,
+        direction: item.direction,
+        changeType: item.changeType,
+        status: "skipped",
+        message: "Skipped — note sync is off for this entry",
+        timestamp: Date.now(),
+      };
+      setSyncState({
+        processed: syncState.processed + 1,
+        skipped: syncState.skipped + 1,
+        results: [skippedEntry, ...syncState.results],
       });
       continue;
     }
