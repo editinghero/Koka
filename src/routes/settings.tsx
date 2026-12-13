@@ -10,6 +10,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { PageHeader } from "@/components/AppShell";
+import { KokaMark } from "@/components/KokaMark";
 import {
   clearCache,
   useLibrary,
@@ -230,6 +231,22 @@ function SettingsPage() {
             Typography and palette presets. Light palettes follow the seasons; dark
             palettes stay deep and calm.
           </p>
+
+          <div
+            data-testid="topbar-logo-settings-hint"
+            className="mt-4 flex items-center gap-3 rounded-lg border border-border px-3 py-2.5"
+          >
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-border/80 glass-bottom-bar text-primary">
+              <KokaMark size={18} />
+            </span>
+            <div className="min-w-0">
+              <p className="text-sm font-medium">Top bar logo</p>
+              <p className="text-xs text-muted-foreground">
+                Tap the logo to collapse the top bar. Long-press it to switch its
+                position between center and left.
+              </p>
+            </div>
+          </div>
 
           <FontPicker
             active={settings.font ?? "default"}

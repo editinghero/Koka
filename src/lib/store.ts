@@ -957,3 +957,173 @@ export function useCommunityPopup() {
     setPopupMedia,
   };
 }
+
+export function getStoreLibrary(): LibraryEntry[] {
+  return state.library;
+}
+
+export function getStoreNotes(): Note[] {
+  return state.notes;
+}
+
+export function mergeLibraryMany(entries: LibraryEntry[]) {
+  if (!entries.length) return;
+  const map = new Map(
+    state.library.map((e) => [keyOf(typeOf(e), e.media.id), e]),
+  );
+  const merged: LibraryEntry[] = [];
+  for (const entry of entries) {
+    const k = keyOf(typeOf(entry), entry.media.id);
+    const existing = map.get(k);
+    const existingTags = existing?.tags ?? [];
+    const incomingTags = entry.tags ?? [];
+    const tags =
+      existingTags.length > 0
+        ? normalizeTags([...existingTags, ...incomingTags])
+        : incomingTags;
+    const customLinks =
+      existing?.customLinks && existing.customLinks.length > 0
+        ? existing.customLinks
+        : (entry.customLinks ?? []);
+    const next = {
+      ...existing,
+      ...entry,
+      tags,
+      customLinks,
+      media: { ...existing?.media, ...entry.media },
+      addedAt: existing?.addedAt ?? entry.addedAt,
+    } as LibraryEntry;
+    map.set(k, next);
+    merged.push(next);
+  }
+  setState({ library: [...map.values()] });
+  if (merged.length && signedIn()) {
+    void saveEntries({ data: { entries: merged } }).catch(fail);
+  }
+}
+
+export function replaceLibraryMany(
+  entries: LibraryEntry[],
+  types: MediaType[],
+) {
+  const existingMap = new Map(
+    state.library.map((e) => [keyOf(typeOf(e), e.media.id), e]),
+  );
+  const sanitizedEntries = entries.map((entry) => {
+    const existing = existingMap.get(keyOf(typeOf(entry), entry.media.id));
+    if (!existing) return entry;
+    return {
+      ...entry,
+      tags:
+        existing.tags && existing.tags.length > 0
+          ? normalizeTags([...existing.tags, ...(entry.tags ?? [])])
+          : (entry.tags ?? []),
+      customLinks:
+        existing.customLinks && existing.customLinks.length > 0
+          ? existing.customLinks
+          : (entry.customLinks ?? []),
+    };
+  });
+  setState({
+    library: [
+      ...state.library.filter((e) => !types.includes(typeOf(e))),
+      ...sanitizedEntries,
+    ],
+  });
+  if (signedIn()) {
+    void replaceLibraryFn({
+      data: { entries: sanitizedEntries, types },
+    }).catch(fail);
+  }
+}
+
+export function removeLibraryMany(
+  items: { id: number; mediaType: MediaType }[],
+) {
+  if (!items.length) return;
+  const set = new Set(items.map((i) => keyOf(i.mediaType, i.id)));
+  setState({
+    library: state.library.filter(
+      (e) => !set.has(keyOf(typeOf(e), e.media.id)),
+    ),
+  });
+  if (signedIn()) {
+    void removeEntries({
+      data: {
+        entries: items.map((i) => ({
+          mediaId: i.id,
+          mediaType: i.mediaType,
+        })),
+      },
+    }).catch(fail);
+  }
+}
+
+export function mergeNotesMany(incoming: Note[]) {
+  if (!incoming.length) return;
+  const map = new Map(
+    state.notes.map((n) => [keyOf(noteType(n), n.animeId), n]),
+  );
+  const touched: Note[] = [];
+  for (const note of incoming) {
+    const k = keyOf(noteType(note), note.animeId);
+    const existing = map.get(k);
+    if (existing) {
+      const existingTags = existing.tags ?? [];
+      const incomingTags = note.tags ?? [];
+      const newTags = [...new Set([...existingTags, ...incomingTags])];
+      const exactBodyMatch = existing.body.trim() === note.body.trim();
+      const tagsIncluded = newTags.length === existingTags.length;
+      if (exactBodyMatch && tagsIncluded) continue;
+      const merged: Note = {
+        ...existing,
+        body: note.body.trim(),
+        tags: newTags,
+        updatedAt: validTime(note.updatedAt) ?? Date.now(),
+      };
+      map.set(k, merged);
+      touched.push(merged);
+    } else {
+      const added: Note = {
+        ...note,
+        updatedAt: validTime(note.updatedAt) ?? Date.now(),
+      };
+      map.set(k, added);
+      touched.push(added);
+    }
+  }
+  setState({ notes: [...map.values()] });
+  if (touched.length && signedIn()) {
+    void saveNotesFn({ data: { notes: touched } }).catch(fail);
+  }
+}
+
+export function replaceNotesMany(incoming: Note[], types: MediaType[]) {
+  setState({
+    notes: [
+      ...state.notes.filter((n) => !types.includes(noteType(n))),
+      ...incoming,
+    ],
+  });
+  if (signedIn()) {
+    void replaceNotesFn({ data: { notes: incoming, types } }).catch(fail);
+  }
+}
+
+export function setProfileDirect(next: UserProfile | null) {
+  setState({ userProfile: next });
+  if (signedIn() && next) {
+    void saveUserProfileFn({ data: { profile: next } }).catch(fail);
+  }
+}
+
+export function upsertCommunitiesDirect(items: CommunityItem[]) {
+  const map = new Map(communityState.communities.map((c) => [c.id, c]));
+  for (const item of items) {
+    map.set(item.id, item);
+  }
+  setCommunityState({ communities: [...map.values()] });
+  if (signedIn()) {
+    void saveCommunitiesFn({ data: { communities: items } }).catch(fail);
+  }
+}

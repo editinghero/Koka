@@ -25,6 +25,33 @@ import { toast } from "sonner";
 const READ_NOTIFS_KEY = "koka_read_notif_keys";
 const DISMISSED_NOTIFS_KEY = "koka_dismissed_notif_keys";
 
+type UnreadNotifStatus = { unreadCount: number; hasUrgent: boolean };
+let currentUnreadStatus: UnreadNotifStatus = { unreadCount: 0, hasUrgent: false };
+const unreadListeners = new Set<(status: UnreadNotifStatus) => void>();
+
+function publishUnreadStatus(next: UnreadNotifStatus) {
+  if (
+    currentUnreadStatus.unreadCount === next.unreadCount &&
+    currentUnreadStatus.hasUrgent === next.hasUrgent
+  ) {
+    return;
+  }
+  currentUnreadStatus = next;
+  unreadListeners.forEach((listener) => listener(next));
+}
+
+export function useUnreadNotifications(): UnreadNotifStatus {
+  const [status, setStatus] = useState<UnreadNotifStatus>(currentUnreadStatus);
+  useEffect(() => {
+    setStatus(currentUnreadStatus);
+    unreadListeners.add(setStatus);
+    return () => {
+      unreadListeners.delete(setStatus);
+    };
+  }, []);
+  return status;
+}
+
 export function formatAiringTime(airingAtSeconds: number): {
   timeStr: string;
   countdownStr: string;
@@ -273,6 +300,10 @@ export function NotificationsDropdown() {
     return airingItems.some((x) => x.isWithin3Hours && !readKeys.has(x.key));
   }, [airingItems, readKeys]);
 
+  useEffect(() => {
+    publishUnreadStatus({ unreadCount, hasUrgent });
+  }, [unreadCount, hasUrgent]);
+
   const filteredItems = useMemo(() => {
     return airingItems.filter((item) => {
       if (filterTab === "URGENT") return item.isWithin3Hours;
@@ -333,12 +364,12 @@ export function NotificationsDropdown() {
   }
 
   return (
-    <div className="relative">
+    <div className="relative z-30">
       <button
         type="button"
         onClick={() => setIsOpen((prev) => !prev)}
         className={cn(
-        "relative flex h-8 w-8 md:h-9 md:w-9 items-center justify-center rounded-full md:rounded-lg border border-border text-muted-foreground transition-all duration-200 hover:bg-secondary hover:text-foreground active:scale-95",
+          "relative flex h-8 w-8 md:h-9 md:w-9 items-center justify-center rounded-full md:rounded-lg border border-border text-muted-foreground transition-all duration-200 hover:bg-secondary hover:text-foreground active:scale-95",
           hasUrgent ? "border-primary/50 text-primary" : "",
         )}
         title="Airing Schedule Notifications"
@@ -346,8 +377,9 @@ export function NotificationsDropdown() {
         <Bell className="h-4 w-4" />
         {unreadCount > 0 ? (
           <span
+            data-testid="notif-badge"
             className={cn(
-              "absolute -top-1 -right-1 flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[10px] font-bold leading-none text-primary-foreground",
+              "pointer-events-none absolute -top-1 -right-1 z-30 flex h-4 min-w-4 items-center justify-center rounded-full px-1 text-[10px] font-bold leading-none text-primary-foreground shadow-sm",
               hasUrgent ? "animate-pulse bg-destructive" : "bg-primary",
             )}
           >

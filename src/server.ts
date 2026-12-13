@@ -62,6 +62,10 @@ export default {
         await import("./server/runtime.server");
       setCloudflareEnv(env);
       setCurrentRequest(request);
+      const { handleAniListOAuthRequest } =
+        await import("./server/anilist-oauth.server");
+      const oauthResponse = await handleAniListOAuthRequest(request);
+      if (oauthResponse) return oauthResponse;
 
       // Cloudflare Pages / Workers static assets fetcher (only for GET/HEAD non-server-function requests)
       const url = new URL(request.url);

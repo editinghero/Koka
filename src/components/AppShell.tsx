@@ -17,22 +17,40 @@ import {
   PanelLeftOpen,
   X,
 } from "lucide-react";
-import { useEffect, useState, type ComponentType, type ReactNode } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type ComponentType,
+  type PointerEvent as ReactPointerEvent,
+  type ReactNode,
+} from "react";
 import {
   useCommunityPopup,
   useMediaMode,
   useSettings,
 } from "@/lib/store";
 import { CommunityPopup } from "@/components/CommunityPopup";
+import { GlobalSyncPopups } from "@/components/GlobalSyncPopups";
 import { GlobalSearch, SearchTrigger } from "@/components/GlobalSearch";
+import { KokaMark } from "@/components/KokaMark";
 import { applyThemeColor } from "@/lib/themes";
 import { applyActiveCustomTheme } from "@/lib/custom-theme";
-import { NotificationsDropdown } from "@/components/NotificationsDropdown";
+import {
+  NotificationsDropdown,
+  useUnreadNotifications,
+} from "@/components/NotificationsDropdown";
 import { useAiringNotifier } from "@/lib/use-airing-notifier";
 import { SplashScreen } from "@/components/SplashScreen";
 import type { MediaType } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { useLaunchShuffle } from "@/lib/use-launch-shuffle";
+
+const TOPBAR_COLLAPSED_KEY = "koka:topbar-collapsed";
+const TOPBAR_DOCK_KEY = "koka:topbar-dock";
+const LONG_PRESS_MS = 450;
+
+type TopBarDock = "center" | "left";
 
 const NAV = [
   { to: "/", label: "Dashboard", icon: LayoutDashboard },
@@ -169,6 +187,15 @@ export function AppShell({ children }: { children: ReactNode }) {
   const [searchOpen, setSearchOpen] = useState(false);
   const [sheetOpen, setSheetOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
+  const [topBarCollapsed, setTopBarCollapsed] = useState(false);
+  const [topBarDock, setTopBarDock] = useState<TopBarDock>("center");
+  const [topBarAnimating, setTopBarAnimating] = useState(false);
+  const [logoPressing, setLogoPressing] = useState(false);
+  const unreadNotifs = useUnreadNotifications();
+  const topBarTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const longPressTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const longPressTriggeredRef = useRef(false);
+  const pressOriginRef = useRef<{ x: number; y: number } | null>(null);
   const sheetMounted = useAnimatedPresence(sheetOpen, 260);
 
   const dark = settings.theme === "dark";
@@ -176,6 +203,113 @@ export function AppShell({ children }: { children: ReactNode }) {
 
   useAiringNotifier();
   useLaunchShuffle();
+
+  useEffect(() => {
+    try {
+      if (localStorage.getItem(TOPBAR_COLLAPSED_KEY) === "1") {
+        setTopBarCollapsed(true);
+      }
+      if (localStorage.getItem(TOPBAR_DOCK_KEY) === "left") {
+        setTopBarDock("left");
+      }
+    } catch {
+      return;
+    }
+  }, []);
+
+  useEffect(() => {
+    return () => {
+      if (topBarTimerRef.current) clearTimeout(topBarTimerRef.current);
+      if (longPressTimerRef.current) clearTimeout(longPressTimerRef.current);
+    };
+  }, []);
+
+  function toggleTopBarDock() {
+    setTopBarDock((prev) => {
+      const next: TopBarDock = prev === "center" ? "left" : "center";
+      try {
+        localStorage.setItem(TOPBAR_DOCK_KEY, next);
+      } catch {
+        return next;
+      }
+      return next;
+    });
+
+    if (typeof navigator !== "undefined" && typeof navigator.vibrate === "function") {
+      try {
+        navigator.vibrate(12);
+      } catch {
+        return;
+      }
+    }
+  }
+
+  function clearLongPressTimer() {
+    if (longPressTimerRef.current) {
+      clearTimeout(longPressTimerRef.current);
+      longPressTimerRef.current = null;
+    }
+    pressOriginRef.current = null;
+    setLogoPressing(false);
+  }
+
+  function handleLogoPointerDown(e: ReactPointerEvent<HTMLButtonElement>) {
+    if (e.pointerType === "mouse" && e.button !== 0) return;
+    longPressTriggeredRef.current = false;
+    pressOriginRef.current = { x: e.clientX, y: e.clientY };
+    setLogoPressing(true);
+    if (longPressTimerRef.current) clearTimeout(longPressTimerRef.current);
+
+    const onWindowPointerEnd = () => {
+      clearLongPressTimer();
+      if (longPressTriggeredRef.current) {
+        setTimeout(() => {
+          longPressTriggeredRef.current = false;
+        }, 50);
+      }
+    };
+    window.addEventListener("pointerup", onWindowPointerEnd, { once: true });
+    window.addEventListener("pointercancel", onWindowPointerEnd, { once: true });
+
+    longPressTimerRef.current = setTimeout(() => {
+      longPressTimerRef.current = null;
+      longPressTriggeredRef.current = true;
+      setLogoPressing(false);
+      toggleTopBarDock();
+    }, LONG_PRESS_MS);
+  }
+
+  function handleLogoPointerMove(e: ReactPointerEvent<HTMLButtonElement>) {
+    const origin = pressOriginRef.current;
+    if (!origin) return;
+    const dist = Math.hypot(e.clientX - origin.x, e.clientY - origin.y);
+    if (dist > 12) {
+      clearLongPressTimer();
+    }
+  }
+
+  function handleLogoClick() {
+    if (longPressTriggeredRef.current) {
+      longPressTriggeredRef.current = false;
+      return;
+    }
+    toggleTopBar();
+  }
+
+  function toggleTopBar() {
+    const next = !topBarCollapsed;
+    setTopBarCollapsed(next);
+    try {
+      localStorage.setItem(TOPBAR_COLLAPSED_KEY, next ? "1" : "0");
+    } catch {
+      void 0;
+    }
+    setTopBarAnimating(true);
+    if (topBarTimerRef.current) clearTimeout(topBarTimerRef.current);
+    topBarTimerRef.current = setTimeout(() => {
+      setTopBarAnimating(false);
+    }, 460);
+  }
 
   useEffect(() => {
     const root = document.documentElement;
@@ -190,7 +324,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       try {
         sessionStorage.setItem("koka:last_browse_path", pathname);
       } catch {
-        /* ignore quota / private browsing errors */
+        void 0;
       }
     }
   }, [pathname]);
@@ -291,57 +425,162 @@ export function AppShell({ children }: { children: ReactNode }) {
       </aside>
 
       <div className={cn(collapsed ? "md:pl-16" : "md:pl-60")}>
-        {/* desktop top header */}
-        <header className="sticky top-0 z-20 hidden border-b border-border bg-background/80 px-8 py-3 backdrop-blur-[14px] will-change-transform md:block">
-          <div className="mx-auto flex w-full max-w-6xl items-center justify-between gap-4">
-            <ModeSwitch />
-            <div className="flex items-center gap-2">
-              <div className="w-56">
-                <SearchTrigger onClick={() => setSearchOpen(true)} />
+        <div className="pointer-events-none sticky top-3 z-20 hidden h-[3.125rem] items-center justify-center px-6 md:flex">
+          <div className="relative h-full w-full max-w-6xl">
+            <header
+              data-dock={topBarDock}
+              data-collapsed={topBarCollapsed ? "true" : "false"}
+              data-animating={topBarAnimating ? "true" : "false"}
+              data-testid="desktop-topbar-island"
+              className="koka-island pointer-events-auto border border-border/80 glass-bottom-bar shadow-[var(--shadow-soft)]"
+            >
+              <div className="koka-island-logo">
+                <button
+                  type="button"
+                  onClick={handleLogoClick}
+                  onPointerDown={handleLogoPointerDown}
+                  onPointerMove={handleLogoPointerMove}
+                  onContextMenu={(e) => e.preventDefault()}
+                  aria-expanded={!topBarCollapsed}
+                  aria-label={topBarCollapsed ? "Expand top bar" : "Collapse top bar"}
+                  title="Click to collapse or expand · Hold to switch center/left layout"
+                  data-testid="desktop-topbar-toggle"
+                  data-pressing={logoPressing ? "true" : "false"}
+                  className={cn(
+                    "koka-island-logo-btn relative flex h-9 w-9 shrink-0 touch-none select-none items-center justify-center rounded-full bg-transparent text-primary transition-transform duration-200 hover:bg-primary/10",
+                    logoPressing ? "scale-90 opacity-85" : "",
+                  )}
+                >
+                  <KokaMark size={25} />
+                  {topBarCollapsed && unreadNotifs.unreadCount > 0 ? (
+                    <span
+                      data-testid="desktop-collapsed-notif-dot"
+                      className={cn(
+                        "pointer-events-none absolute top-1 right-1 z-30 h-2 w-2 rounded-full ring-2 ring-background",
+                        unreadNotifs.hasUrgent
+                          ? "animate-pulse bg-destructive"
+                          : "bg-primary",
+                      )}
+                    />
+                  ) : null}
+                </button>
               </div>
-              <button
-                type="button"
-                onClick={() => openPopup({ view: "opener", media: null })}
-                aria-label="Community"
-                title="Community"
-                className="flex h-9 w-9 items-center justify-center rounded-lg border border-border text-muted-foreground transition-all duration-200 hover:bg-secondary hover:text-foreground active:scale-95"
-              >
-                <MessagesSquare className="h-4 w-4" />
-              </button>
-              <NotificationsDropdown />
-              <div className="hidden lg:block">
-                <ThemeToggle />
-              </div>
-            </div>
-          </div>
-        </header>
 
-        {/* mobile floating header */}
-        <header className="sticky top-3 z-30 mx-3 rounded-full border border-border/80 glass-header px-4 py-2 shadow-[var(--shadow-soft)] will-change-transform md:hidden">
-          <div className="flex items-center justify-between gap-2">
-            <ModeSwitch />
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() => openPopup({ view: "opener", media: null })}
-                aria-label="Community"
-                title="Community"
-                className="flex h-8 w-8 items-center justify-center rounded-full border border-border text-muted-foreground transition-all duration-200 hover:text-foreground active:scale-95"
+              <div
+                aria-hidden={topBarCollapsed}
+                className="koka-island-wing koka-island-wing-left flex items-center justify-start"
               >
-                <MessagesSquare className="h-4 w-4" />
-              </button>
-              <button
-                onClick={() => setSearchOpen(true)}
-                aria-label="Search"
-                className="flex h-8 w-8 items-center justify-center rounded-full border border-border text-muted-foreground transition-all duration-200 hover:text-foreground active:scale-95"
+                <div className="shrink-0 whitespace-nowrap">
+                  <ModeSwitch />
+                </div>
+              </div>
+
+              <div
+                aria-hidden={topBarCollapsed}
+                className="koka-island-wing koka-island-wing-right flex items-center justify-end"
               >
-                <SearchIcon className="h-4 w-4" />
-              </button>
-              <NotificationsDropdown />
-              <ThemeToggle />
-            </div>
+                <div className="flex shrink-0 items-center gap-2 whitespace-nowrap">
+                  <div className="w-36 lg:w-48 xl:w-56">
+                    <SearchTrigger onClick={() => setSearchOpen(true)} />
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => openPopup({ view: "opener", media: null })}
+                    aria-label="Community"
+                    title="Community"
+                    className="flex h-9 w-9 items-center justify-center rounded-full border border-border text-muted-foreground transition-all duration-200 hover:bg-secondary hover:text-foreground active:scale-95"
+                  >
+                    <MessagesSquare className="h-4 w-4" />
+                  </button>
+                  <NotificationsDropdown />
+                  <div className="hidden lg:block">
+                    <ThemeToggle />
+                  </div>
+                </div>
+              </div>
+            </header>
           </div>
-        </header>
+        </div>
+
+        <div className="pointer-events-none sticky top-3 z-30 flex h-12 items-center px-3 md:hidden">
+          <div className="relative h-full w-full">
+            <header
+              data-dock={topBarDock}
+              data-collapsed={topBarCollapsed ? "true" : "false"}
+              data-animating={topBarAnimating ? "true" : "false"}
+              data-testid="mobile-topbar-island"
+              className="koka-island pointer-events-auto border border-border/80 glass-bottom-bar shadow-[var(--shadow-soft)]"
+            >
+              <div className="koka-island-logo">
+                <button
+                  type="button"
+                  onClick={handleLogoClick}
+                  onPointerDown={handleLogoPointerDown}
+                  onPointerMove={handleLogoPointerMove}
+                  onContextMenu={(e) => e.preventDefault()}
+                  aria-expanded={!topBarCollapsed}
+                  aria-label={topBarCollapsed ? "Expand top bar" : "Collapse top bar"}
+                  title="Click to collapse or expand · Hold to switch center/left layout"
+                  data-testid="mobile-topbar-toggle"
+                  data-pressing={logoPressing ? "true" : "false"}
+                  className={cn(
+                    "koka-island-logo-btn relative flex h-9 w-9 shrink-0 touch-none select-none items-center justify-center rounded-full bg-transparent text-primary transition-transform duration-200 hover:bg-primary/10",
+                    logoPressing ? "scale-90 opacity-85" : "",
+                  )}
+                >
+                  <KokaMark size={23} />
+                  {topBarCollapsed && unreadNotifs.unreadCount > 0 ? (
+                    <span
+                      data-testid="mobile-collapsed-notif-dot"
+                      className={cn(
+                        "pointer-events-none absolute top-1 right-1 z-30 h-2 w-2 rounded-full ring-2 ring-background",
+                        unreadNotifs.hasUrgent
+                          ? "animate-pulse bg-destructive"
+                          : "bg-primary",
+                      )}
+                    />
+                  ) : null}
+                </button>
+              </div>
+
+              <div
+                aria-hidden={topBarCollapsed}
+                className="koka-island-wing koka-island-wing-left flex items-center justify-start"
+              >
+                <div className="shrink-0 whitespace-nowrap">
+                  <ModeSwitch className={topBarDock === "left" ? "scale-90 origin-left" : "scale-95 origin-left"} />
+                </div>
+              </div>
+
+              <div
+                aria-hidden={topBarCollapsed}
+                className="koka-island-wing koka-island-wing-right flex items-center justify-end"
+              >
+                <div className="flex shrink-0 items-center gap-1 whitespace-nowrap">
+                  <button
+                    type="button"
+                    onClick={() => openPopup({ view: "opener", media: null })}
+                    aria-label="Community"
+                    title="Community"
+                    className="flex h-8 w-8 items-center justify-center rounded-full border border-border text-muted-foreground transition-all duration-200 hover:text-foreground active:scale-95"
+                  >
+                    <MessagesSquare className="h-4 w-4" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setSearchOpen(true)}
+                    aria-label="Search"
+                    className="flex h-8 w-8 items-center justify-center rounded-full border border-border text-muted-foreground transition-all duration-200 hover:text-foreground active:scale-95"
+                  >
+                    <SearchIcon className="h-4 w-4" />
+                  </button>
+                  <NotificationsDropdown />
+                  <ThemeToggle />
+                </div>
+              </div>
+            </header>
+          </div>
+        </div>
 
         <main className="mx-auto w-full max-w-6xl px-4 pt-6 pb-28 md:px-8 md:pt-8 md:pb-12">
           <div
@@ -440,6 +679,7 @@ export function AppShell({ children }: { children: ReactNode }) {
 
       <GlobalSearch open={searchOpen} onOpenChange={setSearchOpen} />
       <CommunityPopup />
+      <GlobalSyncPopups />
       <SplashScreen />
     </div>
   );
