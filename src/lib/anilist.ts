@@ -8,6 +8,12 @@ import type {
   UserProfile,
   WatchStatus,
 } from "./types";
+import {
+  buildDiscoverQueryVariables,
+  filterMediaLocally,
+  type AdvancedDiscoverFilters,
+  type StudioOption,
+} from "./discover-search";
 
 export type { AnimeMedia };
 
@@ -469,6 +475,197 @@ export async function searchAnime(
     { search, type },
   );
   return data.Page.media.map(normalizeMedia);
+}
+
+export type AniListTagItem = {
+  name: string;
+  category: string;
+  isAdult: boolean;
+};
+
+export async function fetchAniListTags(): Promise<AniListTagItem[]> {
+  const data = await anilist<{ MediaTagCollection: AniListTagItem[] }>(
+    `query {
+      MediaTagCollection {
+        name
+        category
+        isAdult
+      }
+    }`,
+    {},
+  );
+  return data.MediaTagCollection ?? [];
+}
+
+export async function fetchPopularStudios(): Promise<StudioOption[]> {
+  const data = await anilist<{
+    Page: { studios: { id: number; name: string; isAnimationStudio: boolean }[] };
+  }>(
+    `query {
+      Page(page: 1, perPage: 20) {
+        studios(sort: FAVOURITES_DESC) {
+          id
+          name
+          isAnimationStudio
+        }
+      }
+    }`,
+    {},
+  );
+  return (data.Page.studios ?? []).filter((s) => s.isAnimationStudio);
+}
+
+export async function searchAniListStudios(search: string): Promise<StudioOption[]> {
+  const q = search.trim();
+  if (!q) return fetchPopularStudios();
+  const data = await anilist<{
+    Page: { studios: { id: number; name: string; isAnimationStudio: boolean }[] };
+  }>(
+    `query ($search: String) {
+      Page(page: 1, perPage: 15) {
+        studios(search: $search, sort: FAVOURITES_DESC) {
+          id
+          name
+          isAnimationStudio
+        }
+      }
+    }`,
+    { search: q },
+  );
+  return data.Page.studios ?? [];
+}
+
+export type AdvancedDiscoverResult = {
+  items: AnimeMedia[];
+  hasNextPage: boolean;
+  total: number | null;
+  nextPage: number;
+};
+
+export async function searchDiscoverAdvanced(
+  filters: AdvancedDiscoverFilters,
+  page = 1,
+  perPage = 24,
+): Promise<AdvancedDiscoverResult> {
+  if (filters.type === "ANIME" && filters.studio) {
+    const studioSort =
+      filters.sort === "SEARCH_MATCH" ? "POPULARITY_DESC" : filters.sort || "POPULARITY_DESC";
+    const collected: AnimeMedia[] = [];
+    let currentPage = page;
+    let hasNext = false;
+    let total: number | null = null;
+    const maxPagesToScan = 3;
+
+    for (let i = 0; i < maxPagesToScan; i++) {
+      const data = await anilist<{
+        Studio: {
+          id: number;
+          name: string;
+          media: {
+            pageInfo?: { hasNextPage?: boolean; total?: number };
+            nodes: RawMedia[];
+          };
+        } | null;
+      }>(
+        `query ($studioId: Int, $page: Int, $perPage: Int, $sort: [MediaSort]) {
+          Studio(id: $studioId) {
+            id
+            name
+            media(page: $page, perPage: $perPage, sort: $sort, isMain: true) {
+              pageInfo {
+                hasNextPage
+                total
+              }
+              nodes { ${MEDIA_FIELDS} }
+            }
+          }
+        }`,
+        {
+          studioId: filters.studio.id,
+          page: currentPage,
+          perPage: 50,
+          sort: [studioSort],
+        },
+      );
+
+      const mediaConn = data.Studio?.media;
+      const nodes = (mediaConn?.nodes ?? []).map(normalizeMedia);
+      collected.push(...filterMediaLocally(nodes, filters));
+      hasNext = Boolean(mediaConn?.pageInfo?.hasNextPage);
+      total = mediaConn?.pageInfo?.total ?? total;
+      currentPage += 1;
+
+      if (collected.length >= perPage || !hasNext) break;
+    }
+
+    const dedup = Array.from(new Map(collected.map((m) => [m.id, m])).values());
+    return {
+      items: dedup,
+      hasNextPage: hasNext,
+      total: hasNext ? null : dedup.length,
+      nextPage: currentPage,
+    };
+  }
+
+  const variables = buildDiscoverQueryVariables(filters, page, perPage);
+  const query = `query (
+    $type: MediaType,
+    $sort: [MediaSort],
+    $genres: [String],
+    $tags: [String],
+    $format: MediaFormat,
+    $status: MediaStatus,
+    $source: MediaSource,
+    $countryOfOrigin: CountryCode,
+    $season: MediaSeason,
+    $seasonYear: Int,
+    $startDateGreater: FuzzyDateInt,
+    $startDateLesser: FuzzyDateInt,
+    $averageScoreGreater: Int,
+    $isAdult: Boolean,
+    $search: String,
+    $page: Int,
+    $perPage: Int
+  ) {
+    Page(page: $page, perPage: $perPage) {
+      pageInfo {
+        total
+        currentPage
+        hasNextPage
+      }
+      media(
+        type: $type,
+        sort: $sort,
+        genre_in: $genres,
+        tag_in: $tags,
+        format: $format,
+        status: $status,
+        source: $source,
+        countryOfOrigin: $countryOfOrigin,
+        season: $season,
+        seasonYear: $seasonYear,
+        startDate_greater: $startDateGreater,
+        startDate_lesser: $startDateLesser,
+        averageScore_greater: $averageScoreGreater,
+        isAdult: $isAdult,
+        search: $search
+      ) { ${MEDIA_FIELDS} }
+    }
+  }`;
+
+  const data = await anilist<{
+    Page: {
+      pageInfo?: { total?: number; hasNextPage?: boolean };
+      media: RawMedia[];
+    };
+  }>(query, variables);
+
+  return {
+    items: (data.Page.media ?? []).map(normalizeMedia),
+    hasNextPage: Boolean(data.Page.pageInfo?.hasNextPage),
+    total: data.Page.pageInfo?.total ?? null,
+    nextPage: page + 1,
+  };
 }
 
 let lastScheduleFetchMs = 0;

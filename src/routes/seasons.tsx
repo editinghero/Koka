@@ -1,10 +1,11 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
-import { Plus, Check } from "lucide-react";
+import { Plus, Check, Search } from "lucide-react";
 import { AnimeCard, GridSkeleton } from "@/components/AnimeCard";
 import { PageHeader } from "@/components/AppShell";
 import { AiPanel } from "@/components/AiPanel";
+import { DiscoverSearchPopup } from "@/components/DiscoverSearchPopup";
 import { PickForMePanel } from "@/components/PickForMePanel";
 import {
   currentSeason,
@@ -85,6 +86,7 @@ function SeasonsPage() {
   const [status, setStatus] = useState<string>("ALL");
   const [minScore, setMinScore] = useState<number>(0);
   const [sort, setSort] = useState<DiscoverSort>("POPULARITY_DESC");
+  const [searchPopupOpen, setSearchPopupOpen] = useState(false);
   const { library, upsert } = useLibrary();
   const { profile: userProfile } = useUserProfile();
 
@@ -225,38 +227,49 @@ function SeasonsPage() {
       {/* Main Filter Toolbar */}
       <div className="mb-5 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          {/* Mode Switch for Anime (Seasonal vs Categories) */}
-          {!isManga ? (
-            <div className="flex items-center rounded-lg border border-border bg-surface p-0.5 text-xs">
-              <button
-                type="button"
-                onClick={() => {
-                  setBrowseMode("seasonal");
-                  if (genre === "Adult (18+)") setGenre("ALL");
-                }}
-                className={cn(
-                  "pill-pressable rounded-md px-3 py-1 transition-all duration-150 active:scale-95",
-                  browseMode === "seasonal"
-                    ? "bg-primary text-primary-foreground font-medium"
-                    : "text-muted-foreground hover:text-foreground",
-                )}
-              >
-                Season Charts
-              </button>
-              <button
-                type="button"
-                onClick={() => setBrowseMode("category")}
-                className={cn(
-                  "pill-pressable rounded-md px-3 py-1 transition-all duration-150 active:scale-95",
-                  browseMode === "category"
-                    ? "bg-primary text-primary-foreground font-medium"
-                    : "text-muted-foreground hover:text-foreground",
-                )}
-              >
-                Categories & Sort
-              </button>
-            </div>
-          ) : null}
+          <div className="flex flex-wrap items-center gap-2">
+            {!isManga ? (
+              <div className="flex items-center rounded-lg border border-border bg-surface p-0.5 text-xs">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setBrowseMode("seasonal");
+                    if (genre === "Adult (18+)") setGenre("ALL");
+                  }}
+                  className={cn(
+                    "pill-pressable rounded-md px-3 py-1 transition-all duration-150 active:scale-95",
+                    browseMode === "seasonal"
+                      ? "bg-primary text-primary-foreground font-medium"
+                      : "text-muted-foreground hover:text-foreground",
+                  )}
+                >
+                  Season Charts
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setBrowseMode("category")}
+                  className={cn(
+                    "pill-pressable rounded-md px-3 py-1 transition-all duration-150 active:scale-95",
+                    browseMode === "category"
+                      ? "bg-primary text-primary-foreground font-medium"
+                      : "text-muted-foreground hover:text-foreground",
+                  )}
+                >
+                  Categories & Sort
+                </button>
+              </div>
+            ) : null}
+
+            <button
+              type="button"
+              data-testid="discover-search-btn"
+              onClick={() => setSearchPopupOpen(true)}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-surface px-3 py-1.5 text-xs font-medium text-foreground transition-all duration-150 hover:border-primary/60 hover:bg-secondary/60 active:scale-95"
+            >
+              <Search className="h-3.5 w-3.5 text-muted-foreground" />
+              <span>Search</span>
+            </button>
+          </div>
 
           {/* Filters & Sort selectors */}
           <div className="flex flex-wrap items-center gap-1.5 ml-auto text-xs">
@@ -480,6 +493,11 @@ Highlight standout premises, tone, art style, and what kind of audience each is 
           />
         </div>
       ) : null}
+      <DiscoverSearchPopup
+        open={searchPopupOpen}
+        onOpenChange={setSearchPopupOpen}
+        mode={mode}
+      />
     </>
   );
 }

@@ -11,7 +11,6 @@ import {
   CommandList,
 } from "@/components/ui/command";
 import { searchAnime } from "@/lib/anilist";
-import { useCustomThemes } from "@/lib/custom-theme";
 import { filterSearchSections } from "@/lib/search-index";
 import { useLibrary, useMediaMode, useNotes } from "@/lib/store";
 import { statusLabel } from "@/lib/types";
@@ -49,7 +48,6 @@ export function GlobalSearch({
   const { mode } = useMediaMode();
   const { library } = useLibrary();
   const { notes } = useNotes();
-  const customThemes = useCustomThemes();
 
   const q = query.toLowerCase().trim();
   const cleanQ = q.replace(/^#/, "").trim();
@@ -89,8 +87,8 @@ export function GlobalSearch({
   );
 
   const sectionHits = useMemo(
-    () => filterSearchSections(cleanQ, customThemes.themes, 10),
-    [cleanQ, customThemes.themes],
+    () => filterSearchSections(cleanQ, 10),
+    [cleanQ],
   );
 
   const pageHits = useMemo(
@@ -121,7 +119,7 @@ export function GlobalSearch({
   return (
     <CommandDialog open={open} onOpenChange={onOpenChange}>
       <CommandInput
-        placeholder={`Search ${mode === "MANGA" ? "manga" : "anime"}, notes, settings or themes…`}
+        placeholder={`Search ${mode === "MANGA" ? "manga" : "anime"}, notes or sections…`}
         value={query}
         onValueChange={setQuery}
       />
@@ -131,7 +129,7 @@ export function GlobalSearch({
         </CommandEmpty>
 
         {sectionHits.length ? (
-          <CommandGroup heading="Sections & themes">
+          <CommandGroup heading="Sections">
             {sectionHits.map((hit) => (
               <CommandItem
                 key={hit.id}
@@ -140,26 +138,10 @@ export function GlobalSearch({
                   go(
                     hit.to,
                     undefined,
-                    hit.section || hit.highlight
-                      ? {
-                          section: hit.section,
-                          highlight: hit.highlight,
-                        }
-                      : undefined,
+                    hit.section ? { section: hit.section } : undefined,
                   )
                 }
               >
-                {hit.swatch ? (
-                  <span className="flex shrink-0 gap-0.5" aria-hidden="true">
-                    {hit.swatch.map((c) => (
-                      <span
-                        key={c}
-                        className="h-2.5 w-2.5 rounded-full border border-black/15"
-                        style={{ backgroundColor: c }}
-                      />
-                    ))}
-                  </span>
-                ) : null}
                 <span className="truncate">{hit.title}</span>
                 <span className="ml-auto shrink-0 text-[11px] text-muted-foreground">
                   {hit.badge}

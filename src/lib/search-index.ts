@@ -1,7 +1,3 @@
-import type { CustomTheme } from "./custom-theme";
-import { ECLIPSE_PALETTES, ECLIPSE_THEME_ID } from "./eclipse-theme";
-import { DARK_THEMES, LIGHT_THEMES, type ThemePreset } from "./themes";
-
 export type SearchSectionHit = {
   id: string;
   title: string;
@@ -9,8 +5,6 @@ export type SearchSectionHit = {
   badge: string;
   to: string;
   section?: string | undefined;
-  highlight?: string | undefined;
-  swatch?: [string, string, string] | undefined;
   keywords: string;
 };
 
@@ -138,98 +132,22 @@ const APP_SECTION_DEFS: StaticSectionDef[] = [
   },
 ];
 
-function themeToHit(t: ThemePreset): SearchSectionHit {
-  const modeLabel = t.mode === "dark" ? "Dark theme" : "Light theme";
-  return {
-    id: `theme-${t.mode}-${t.id}`,
-    title: `Settings: Appearance - ${t.label}`,
-    subtitle: t.hint,
-    badge: modeLabel,
-    to: "/settings",
-    section: "appearance",
-    highlight: t.id,
-    swatch: t.swatch,
-    keywords: [
-      "settings",
-      "appearance",
-      "theme",
-      "themes",
-      t.mode,
-      modeLabel,
-      t.id,
-      t.label,
-      t.hint,
-    ]
-      .join(" ")
-      .toLowerCase(),
-  };
-}
-
-export function buildSearchSections(
-  customThemes: readonly CustomTheme[] = [],
-): SearchSectionHit[] {
-  const sections: SearchSectionHit[] = APP_SECTION_DEFS.map((s) => ({
+export function buildSearchSections(): SearchSectionHit[] {
+  return APP_SECTION_DEFS.map((s) => ({
     id: s.id,
     title: s.title,
     subtitle: s.subtitle,
     badge: s.badge,
     to: s.to,
     section: s.section,
-    highlight: s.highlight,
     keywords: [s.title, s.subtitle ?? "", s.badge, ...s.aliases]
       .join(" ")
       .toLowerCase(),
   }));
-
-  const eclipseHit: SearchSectionHit = {
-    id: `theme-overhaul-${ECLIPSE_THEME_ID}`,
-    title: "Settings: Appearance - Eclipse",
-    subtitle: "Graphite & Pearl full UI overhaul",
-    badge: "Overhaul theme",
-    to: "/settings",
-    section: "appearance",
-    highlight: ECLIPSE_THEME_ID,
-    swatch: ECLIPSE_PALETTES.dark.swatch,
-    keywords:
-      "settings appearance theme themes eclipse overhaul graphite pearl dark light full overhaul",
-  };
-
-  const presetHits: SearchSectionHit[] = [
-    eclipseHit,
-    ...LIGHT_THEMES.map(themeToHit),
-    ...DARK_THEMES.map(themeToHit),
-    ...customThemes.map((ct): SearchSectionHit => {
-      const modeLabel = ct.mode === "dark" ? "Dark custom theme" : "Light custom theme";
-      return {
-        id: `theme-custom-${ct.id}`,
-        title: `Settings: Appearance - ${ct.name}`,
-        subtitle: "Custom theme",
-        badge: modeLabel,
-        to: "/settings",
-        section: "appearance",
-        highlight: `custom:${ct.id}`,
-        swatch: [ct.bg, ct.surface, ct.primary],
-        keywords: [
-          "settings",
-          "appearance",
-          "theme",
-          "themes",
-          "custom",
-          ct.mode,
-          ct.name,
-        ]
-          .join(" ")
-          .toLowerCase(),
-      };
-    }),
-  ];
-
-  return [...sections, ...presetHits];
 }
 
 export function filterSearchSections(
   query: string,
-  customThemes: readonly CustomTheme[] = [],
   limit = 10,
 ): SearchSectionHit[] {
   const clean = query.toLowerCase().trim();
@@ -237,7 +155,7 @@ export function filterSearchSections(
   const tokens = clean.split(/\s+/).filter(Boolean);
   if (!tokens.length) return [];
 
-  const all = buildSearchSections(customThemes);
+  const all = buildSearchSections();
   const scored: { hit: SearchSectionHit; score: number }[] = [];
 
   for (const hit of all) {
@@ -247,7 +165,6 @@ export function filterSearchSections(
 
     let score = 0;
     if (titleLower.includes(clean)) score += 30;
-    if (hit.highlight && hit.highlight.toLowerCase() === clean) score += 40;
     if (hit.section && hit.section.toLowerCase().includes(clean)) score += 20;
     for (const tok of tokens) {
       if (titleLower.includes(tok)) score += 10;
