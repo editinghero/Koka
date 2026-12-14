@@ -32,7 +32,14 @@ import { clearPin, hasPin, lockNow, setPin } from "@/lib/pin";
 import { GEMINI_MODELS, normalizeTags, type FontOption } from "@/lib/types";
 import { DARK_THEMES, LIGHT_THEMES, type ThemePreset } from "@/lib/themes";
 import { CustomThemeSection } from "@/components/CustomThemeSection";
-import { setActiveCustomTheme } from "@/lib/custom-theme";
+import { EclipseThemeCard } from "@/components/EclipseThemeCard";
+import { setActiveCustomTheme, useCustomThemes } from "@/lib/custom-theme";
+import {
+  buildEclipseActivationPatch,
+  buildRegularThemePatch,
+  isEclipseActive,
+  runEclipseRevealTransition,
+} from "@/lib/eclipse-theme";
 import { FONT_OPTIONS, loadFontAssets } from "@/lib/fonts";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -63,6 +70,11 @@ export const Route = createFileRoute("/settings")({
 
 function SettingsPage() {
   const { settings, update } = useSettings();
+  const customThemes = useCustomThemes();
+  const eclipseActive = isEclipseActive(
+    settings,
+    Boolean(customThemes.active[settings.theme]),
+  );
   const { setLibrary } = useLibrary();
   const { setNotes } = useNotes();
   const [show, setShow] = useState(false);
@@ -274,22 +286,46 @@ function SettingsPage() {
               ))}
             </div>
 
+            <div className="mt-4">
+              <p className="mb-2 text-xs font-medium text-muted-foreground">
+                Full overhaul
+              </p>
+              <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+                <EclipseThemeCard
+                  active={eclipseActive}
+                  mode={settings.theme}
+                  onActivate={() => {
+                    setActiveCustomTheme("dark", null);
+                    setActiveCustomTheme("light", null);
+                    update(buildEclipseActivationPatch(settings));
+                  }}
+                  onToggleMode={(next, trigger) => {
+                    runEclipseRevealTransition(() => {
+                      setActiveCustomTheme("dark", null);
+                      setActiveCustomTheme("light", null);
+                      update(buildEclipseActivationPatch(settings, next));
+                    }, trigger);
+                  }}
+                />
+              </div>
+            </div>
+
             <ThemeGrid
               title="Light palettes — seasonal"
               themes={LIGHT_THEMES}
-              active={settings.lightTheme}
+              active={eclipseActive ? "" : settings.lightTheme}
               onPick={(id) => {
                 setActiveCustomTheme("light", null);
-                update({ lightTheme: id, theme: "light" });
+                update(buildRegularThemePatch("light", id, settings));
               }}
             />
             <ThemeGrid
               title="Dark palettes"
               themes={DARK_THEMES}
-              active={settings.darkTheme}
+              active={eclipseActive ? "" : settings.darkTheme}
               onPick={(id) => {
                 setActiveCustomTheme("dark", null);
-                update({ darkTheme: id, theme: "dark" });
+                update(buildRegularThemePatch("dark", id, settings));
               }}
             />
             <CustomThemeSection />

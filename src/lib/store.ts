@@ -19,6 +19,7 @@ import {
 import { loadFontAssets } from "./fonts";
 import { applyThemeColor } from "./themes";
 import { applyActiveCustomTheme } from "./custom-theme";
+import { isEclipsePreset, syncEclipseDocumentAttributes } from "./eclipse-theme";
 import { applyFontForce } from "./theme-prefs";
 import {
   getBootstrap,
@@ -128,7 +129,8 @@ export function applyThemeFromSettings(settingsOverride?: Settings) {
     root.dataset["theme"] = preset;
     applyThemeColor(preset, dark);
     // A custom theme (kept in localStorage only) overrides the preset.
-    applyActiveCustomTheme(dark);
+    const customApplied = applyActiveCustomTheme(dark);
+    syncEclipseDocumentAttributes(!customApplied && isEclipsePreset(preset), dark);
     root.dataset["font"] = font;
     if (typeof window !== "undefined") {
       window.localStorage.setItem("koka:font", font);

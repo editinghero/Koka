@@ -5,6 +5,7 @@
  *  - Force font: the font chosen in Settings wins over theme-specific fonts.
  */
 import { setActiveCustomTheme } from "./custom-theme";
+import { buildRegularThemePatch } from "./eclipse-theme";
 import { DARK_THEMES, LIGHT_THEMES, type ThemePreset } from "./themes";
 import type { Settings } from "./types";
 
@@ -69,7 +70,7 @@ export function shuffleTheme(
   const next = candidates[Math.floor(Math.random() * candidates.length)];
   if (!next) return null;
   leaveCustomTheme(dark ? "dark" : "light");
-  update(dark ? { darkTheme: next.id } : { lightTheme: next.id });
+  update(buildRegularThemePatch(dark ? "dark" : "light", next.id, settings));
   return next;
 }
 

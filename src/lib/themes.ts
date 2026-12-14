@@ -1,3 +1,5 @@
+import { getEclipseThemeColor, isEclipsePreset } from "./eclipse-theme";
+
 export type ThemePreset = {
   id: string;
   label: string;
@@ -216,6 +218,7 @@ export const ALL_THEMES = [...LIGHT_THEMES, ...DARK_THEMES];
 
 /** Page background of a theme — used for the browser / PWA bar colour. */
 export function themeColor(id: string, dark: boolean): string {
+  if (isEclipsePreset(id)) return getEclipseThemeColor(dark);
   const key = id === "coral" ? "koka" : id;
   const found = ALL_THEMES.find((t) => t.id === key);
   return found ? found.swatch[0] : dark ? "#191213" : "#faf9f6";

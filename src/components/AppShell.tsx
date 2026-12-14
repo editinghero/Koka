@@ -35,7 +35,14 @@ import { GlobalSyncPopups } from "@/components/GlobalSyncPopups";
 import { GlobalSearch, SearchTrigger } from "@/components/GlobalSearch";
 import { KokaMark } from "@/components/KokaMark";
 import { applyThemeColor } from "@/lib/themes";
-import { applyActiveCustomTheme } from "@/lib/custom-theme";
+import { applyActiveCustomTheme, useCustomThemes } from "@/lib/custom-theme";
+import {
+  isEclipseActive,
+  isEclipsePreset,
+  runEclipseRevealTransition,
+  syncEclipseDocumentAttributes,
+} from "@/lib/eclipse-theme";
+import { mountEclipseEnhancements } from "@/lib/eclipse-enhance";
 import {
   NotificationsDropdown,
   useUnreadNotifications,
@@ -77,7 +84,33 @@ const SECONDARY_NAV = NAV.filter(
 
 function ThemeToggle() {
   const { settings, update } = useSettings();
+  const custom = useCustomThemes();
   const dark = settings.theme === "dark";
+  const eclipseOn = isEclipseActive(
+    settings,
+    Boolean(custom.active[settings.theme]),
+  );
+
+  if (eclipseOn) {
+    return (
+      <button
+        type="button"
+        data-ec-theme-toggle=""
+        onClick={(e) => {
+          const btn = e.currentTarget;
+          const next = dark ? "light" : "dark";
+          runEclipseRevealTransition(() => update({ theme: next }), btn);
+        }}
+        aria-label="Toggle theme"
+        className="ec-theme-btn flex h-8 w-8 md:h-9 md:w-9 items-center justify-center rounded-full border border-border text-foreground transition-all duration-200 active:scale-95"
+      >
+        <span key={dark ? "sun" : "moon"} className="ec-theme-icon inline-flex">
+          {dark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
+        </span>
+      </button>
+    );
+  }
+
   return (
     <button
       onClick={() => update({ theme: dark ? "light" : "dark" })}
@@ -311,13 +344,25 @@ export function AppShell({ children }: { children: ReactNode }) {
     }, 460);
   }
 
+  const customThemes = useCustomThemes();
+  const eclipseActive = isEclipseActive(
+    settings,
+    Boolean(customThemes.active[settings.theme]),
+  );
+
   useEffect(() => {
     const root = document.documentElement;
     root.classList.toggle("dark", dark);
     root.dataset["theme"] = preset;
     applyThemeColor(preset, dark);
-    applyActiveCustomTheme(dark);
+    const customApplied = applyActiveCustomTheme(dark);
+    syncEclipseDocumentAttributes(!customApplied && isEclipsePreset(preset), dark);
   }, [dark, preset]);
+
+  useEffect(() => {
+    if (!eclipseActive) return;
+    return mountEclipseEnhancements();
+  }, [eclipseActive]);
 
   useEffect(() => {
     if (typeof window !== "undefined" && !pathname.startsWith("/anime/")) {
@@ -356,9 +401,13 @@ export function AppShell({ children }: { children: ReactNode }) {
             collapsed ? "justify-center px-0" : "px-2",
           )}
         >
-          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary font-display text-sm font-semibold text-primary-foreground">
-            K
-          </span>
+          {eclipseActive ? (
+            <span className="ec-mark shrink-0" aria-hidden="true" />
+          ) : (
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-primary font-display text-sm font-semibold text-primary-foreground">
+              K
+            </span>
+          )}
           {!collapsed ? (
             <div className="leading-tight">
               <p className="font-display text-sm font-semibold">Koka</p>
