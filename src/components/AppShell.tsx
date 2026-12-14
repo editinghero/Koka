@@ -132,23 +132,32 @@ function ModeSwitch({ className }: { className?: string }) {
     <div
       role="tablist"
       aria-label="Media type"
+      data-mode={mode}
       className={cn(
-        "relative flex items-center rounded-full border border-border bg-surface p-0.5",
+        "koka-mode-switch relative grid grid-cols-2 items-center rounded-full border border-border bg-surface p-0.5",
         className,
       )}
     >
+      <span
+        aria-hidden="true"
+        className={cn(
+          "koka-mode-glider pointer-events-none absolute top-0.5 bottom-0.5 left-0.5 w-[calc(50%-0.125rem)] rounded-full bg-primary shadow-[var(--shadow-soft)] transition-transform duration-300 ease-[cubic-bezier(0.2,0.7,0.2,1)]",
+          mode === "MANGA" ? "translate-x-full" : "translate-x-0",
+        )}
+      />
       {options.map((o) => {
         const active = mode === o.value;
         return (
           <button
             key={o.value}
+            type="button"
             role="tab"
             aria-selected={active}
             onClick={() => setMode(o.value)}
             className={cn(
-              "rounded-full px-3 py-1 text-xs font-medium transition-all duration-300 active:scale-95",
+              "relative z-10 flex items-center justify-center rounded-full px-3 py-1 text-xs font-medium transition-colors duration-200 active:scale-95",
               active
-                ? "bg-primary text-primary-foreground shadow-[var(--shadow-soft)]"
+                ? "text-primary-foreground"
                 : "text-muted-foreground hover:text-foreground",
             )}
           >

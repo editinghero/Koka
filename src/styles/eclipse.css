@@ -175,14 +175,13 @@ a:hover .ec-mark {
   --ec-error: #ffaba2;
   --ec-focus: #ffd497;
   --ec-wash: #ffffff0e;
-  --ec-field: #101011c9;
+  --ec-field: #131314;
   --ec-pop: #242323;
   --ec-depth: 0 14px 36px #0005, 0 3px 6px #0004;
   --ec-surface:
-    radial-gradient(110% 100% at 0% 0%, #fff8f00a, transparent 70%),
-    linear-gradient(160deg, #ffffff06, transparent 65%),
-    color-mix(in srgb, var(--ec-panel) 88%, transparent);
-  --ec-metal: url("/eclipse/graphite.webp");
+    radial-gradient(110% 100% at 0% 0%, #fff8f008, transparent 70%),
+    linear-gradient(160deg, #ffffff05, transparent 65%),
+    var(--ec-panel);
   --ec-rim: linear-gradient(
     144deg,
     #fff8ebcc,
@@ -192,7 +191,7 @@ a:hover .ec-mark {
   );
   --ec-glass:
     radial-gradient(ellipse 75% 55% at 80% 130%, #d1b59870, transparent),
-    linear-gradient(163deg, #4d4946e3, #272525ec 48%, #34302df5);
+    linear-gradient(163deg, #4d4946, #272525 48%, #34302d);
   --ec-gloss:
     inset 0 1px 2px #fff9ec64,
     inset 0 -2px 4px #b19d8954,
@@ -273,9 +272,8 @@ a:hover .ec-mark {
   --ec-pop: #fcfaf6;
   --ec-depth: 0 12px 30px #4937211c, 0 3px 6px #42301b18;
   --ec-surface:
-    linear-gradient(135deg, #ffffffc4, #ffffff38),
-    color-mix(in srgb, var(--ec-panel) 84%, transparent);
-  --ec-metal: url("/eclipse/pearl.webp");
+    linear-gradient(135deg, #ffffffa8, #ffffff24),
+    var(--ec-panel);
   --ec-rim: linear-gradient(140deg, #fff, #a4978566 40%, #ae9a865e 69%, #fff);
   --ec-glass: linear-gradient(165deg, #fffefa, #dfd8cf 56%, #f7f1e8);
   --ec-gloss:
@@ -338,26 +336,6 @@ a:hover .ec-mark {
   text-rendering: optimizeLegibility;
 }
 
-:root[data-theme="eclipse"] body::before {
-  content: "";
-  position: fixed;
-  inset: 0;
-  background: var(--ec-metal) center / cover no-repeat;
-  opacity: 0.36;
-  pointer-events: none;
-  z-index: 0;
-}
-
-:root:not(.dark)[data-theme="eclipse"] body::before {
-  opacity: 0.84;
-}
-
-:root[data-theme="eclipse"] .min-h-screen.bg-background {
-  background-color: transparent;
-  position: relative;
-  z-index: 1;
-}
-
 :root[data-theme="eclipse"] :is(h1, h2, h3, h4) {
   font-family: var(--font-display);
   font-weight: 560;
@@ -393,13 +371,7 @@ a:hover .ec-mark {
 }
 
 :root[data-theme="eclipse"] aside {
-  background:
-    linear-gradient(
-      180deg,
-      color-mix(in srgb, var(--ec-panel) 84%, transparent),
-      color-mix(in srgb, var(--ec-bg) 88%, transparent)
-    ),
-    var(--ec-metal) center / cover no-repeat;
+  background: var(--sidebar);
   border-right-color: var(--ec-line);
   box-shadow: inset -1px 0 0 var(--ec-line);
 }
@@ -448,7 +420,7 @@ a:hover .ec-mark {
 }
 
 :root[data-theme="eclipse"] .koka-island,
-:root[data-theme="eclipse"] nav .glass-bottom-bar {
+:root[data-theme="eclipse"] .glass-bottom-bar {
   background: color-mix(in srgb, var(--ec-panel) 74%, transparent);
   backdrop-filter: blur(26px) saturate(0.92);
   -webkit-backdrop-filter: blur(26px) saturate(0.92);
@@ -478,16 +450,45 @@ a:hover .ec-mark {
     box-shadow var(--ec-speed) var(--ec-ease);
 }
 
-:root[data-theme="eclipse"] [role="tablist"] [role="tab"][aria-selected="true"],
-:root[data-theme="eclipse"] [role="tablist"] [role="tab"][data-state="active"],
+:root[data-theme="eclipse"] .koka-mode-switch .koka-mode-glider {
+  top: 0.22rem;
+  bottom: 0.22rem;
+  left: 0.22rem;
+  width: calc(50% - 0.22rem);
+  background: var(--ec-glass);
+  box-shadow: var(--ec-gloss);
+}
+
+:root[data-theme="eclipse"] .koka-mode-switch .koka-mode-glider::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 1px;
+  pointer-events: none;
+  background: var(--ec-rim);
+  mask: linear-gradient(black 0 0) content-box, linear-gradient(black 0 0);
+  -webkit-mask: linear-gradient(black 0 0) content-box, linear-gradient(black 0 0);
+  mask-composite: exclude;
+  -webkit-mask-composite: xor;
+}
+
+:root[data-theme="eclipse"] .koka-mode-switch [role="tab"][aria-selected="true"] {
+  background: transparent;
+  color: var(--ec-text);
+  box-shadow: none;
+}
+
+:root[data-theme="eclipse"] [role="tablist"]:not(.koka-mode-switch) [role="tab"][aria-selected="true"],
+:root[data-theme="eclipse"] [role="tablist"]:not(.koka-mode-switch) [role="tab"][data-state="active"],
 :root[data-theme="eclipse"] [role="radiogroup"].rounded-full [role="radio"][aria-checked="true"] {
   background: var(--ec-glass);
   color: var(--ec-text);
   box-shadow: var(--ec-gloss);
 }
 
-:root[data-theme="eclipse"] [role="tablist"] [role="tab"][aria-selected="true"]::before,
-:root[data-theme="eclipse"] [role="tablist"] [role="tab"][data-state="active"]::before {
+:root[data-theme="eclipse"] [role="tablist"]:not(.koka-mode-switch) [role="tab"][aria-selected="true"]::before,
+:root[data-theme="eclipse"] [role="tablist"]:not(.koka-mode-switch) [role="tab"][data-state="active"]::before {
   content: "";
   position: absolute;
   inset: 0;
@@ -594,7 +595,7 @@ a:hover .ec-mark {
   box-shadow: var(--ec-recess);
 }
 
-:root[data-theme="eclipse"] input:not([type="checkbox"]):not([type="radio"]):not([type="color"]):not([type="range"]),
+:root[data-theme="eclipse"] input:not([type="checkbox"]):not([type="radio"]):not([type="color"]):not([type="range"]):not([cmdk-input]):not([class*="bg-transparent"]:not([class*="border"])),
 :root[data-theme="eclipse"] textarea,
 :root[data-theme="eclipse"] select {
   background: var(--ec-field);
@@ -607,7 +608,7 @@ a:hover .ec-mark {
     box-shadow 220ms var(--ec-ease);
 }
 
-:root[data-theme="eclipse"] input:not([type="checkbox"]):not([type="radio"]):not([type="color"]):not([type="range"]):focus,
+:root[data-theme="eclipse"] input:not([type="checkbox"]):not([type="radio"]):not([type="color"]):not([type="range"]):not([cmdk-input]):not([class*="bg-transparent"]:not([class*="border"])):focus,
 :root[data-theme="eclipse"] textarea:focus,
 :root[data-theme="eclipse"] select:focus {
   border-color: var(--ec-accent);
@@ -615,6 +616,21 @@ a:hover .ec-mark {
     var(--ec-recess),
     0 0 1.15rem color-mix(in srgb, var(--ec-accent) 18%, transparent);
   outline: none;
+}
+
+:root[data-theme="eclipse"] [cmdk-input-wrapper] {
+  border-color: var(--ec-line);
+  padding-right: 2.5rem;
+}
+
+:root[data-theme="eclipse"] [cmdk-input],
+:root[data-theme="eclipse"] [cmdk-input]:focus,
+:root[data-theme="eclipse"] [cmdk-input]:focus-visible {
+  background: transparent !important;
+  border: 0 !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  outline: none !important;
 }
 
 :root[data-theme="eclipse"] input[type="checkbox"],
@@ -747,11 +763,7 @@ a:hover .ec-mark {
   overflow-y: auto;
   border: 1px solid var(--ec-border);
   border-radius: 1rem;
-  background:
-    linear-gradient(145deg, #ffffff16, transparent 38%),
-    color-mix(in srgb, var(--ec-pop) 82%, transparent);
-  backdrop-filter: blur(28px) saturate(1.25);
-  -webkit-backdrop-filter: blur(28px) saturate(1.25);
+  background: var(--ec-pop);
   color: var(--ec-text);
   box-shadow: inset 0 1px 1px #ffffff24, var(--ec-depth);
   font: 450 0.875rem/1.4 var(--ec-font);
@@ -914,11 +926,9 @@ a:hover .ec-mark {
 }
 
 :root[data-theme="eclipse"] [role="dialog"]:not(.inset-0) {
-  background:
-    linear-gradient(145deg, #ffffff12, transparent 38%),
-    color-mix(in srgb, var(--ec-pop) 82%, transparent) !important;
-  backdrop-filter: blur(28px) saturate(1.2);
-  -webkit-backdrop-filter: blur(28px) saturate(1.2);
+  background: var(--ec-pop) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
   color: var(--ec-text);
   border: 1px solid var(--ec-border) !important;
   border-radius: var(--ec-radius);
@@ -943,11 +953,9 @@ a:hover .ec-mark {
 }
 
 :root[data-theme="eclipse"] [role="dialog"].inset-0 > .relative.z-10 {
-  background:
-    linear-gradient(145deg, #ffffff12, transparent 38%),
-    color-mix(in srgb, var(--ec-pop) 82%, transparent);
-  backdrop-filter: blur(28px) saturate(1.2);
-  -webkit-backdrop-filter: blur(28px) saturate(1.2);
+  background: var(--ec-pop) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
   border-color: var(--ec-border);
   border-radius: var(--ec-radius);
   box-shadow:
@@ -970,10 +978,7 @@ a:hover .ec-mark {
 }
 
 :root[data-theme="eclipse"] .glass-popover,
-:root[data-theme="eclipse"] .glass-popup,
-:root[data-theme="eclipse"] [data-radix-popper-content-wrapper] > [role="menu"],
-:root[data-theme="eclipse"] [data-radix-popper-content-wrapper] > [role="listbox"],
-:root[data-theme="eclipse"] [data-radix-popper-content-wrapper] > [data-state] {
+:root[data-theme="eclipse"] .glass-popup {
   background:
     linear-gradient(145deg, #ffffff16, transparent 38%),
     color-mix(in srgb, var(--ec-pop) 76%, transparent) !important;
@@ -985,6 +990,20 @@ a:hover .ec-mark {
     var(--ec-depth);
   backdrop-filter: blur(32px) saturate(1.3) !important;
   -webkit-backdrop-filter: blur(32px) saturate(1.3) !important;
+}
+
+:root[data-theme="eclipse"] [data-radix-popper-content-wrapper] > [role="menu"],
+:root[data-theme="eclipse"] [data-radix-popper-content-wrapper] > [role="listbox"],
+:root[data-theme="eclipse"] [data-radix-popper-content-wrapper] > [data-state]:not(.glass-popover):not(.glass-popup) {
+  background: var(--ec-pop) !important;
+  color: var(--ec-text);
+  border: 1px solid var(--ec-border) !important;
+  border-radius: 1rem;
+  box-shadow:
+    inset 0 1px 1px #ffffff24,
+    var(--ec-depth);
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
 }
 
 :root[data-theme="eclipse"] .glass-popover {
@@ -1074,6 +1093,8 @@ a:hover .ec-mark {
 
 :root[data-theme="eclipse"] .glass-card {
   background: var(--ec-surface);
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
   border-color: var(--ec-line);
   box-shadow: inset 0 1px 0 #ffffff1a, var(--ec-depth);
 }

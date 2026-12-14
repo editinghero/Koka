@@ -56,7 +56,7 @@ export function GlobalSyncPopups() {
               onClick={() => {
                 if (imp.reviewDiff) setImportReviewOpen(true);
               }}
-              className="flex cursor-pointer items-center gap-2 rounded-full border border-border bg-surface/95 px-3.5 py-2 text-xs font-medium text-foreground shadow-[var(--shadow-lift)] backdrop-blur-md transition-all hover:border-primary/50"
+              className="flex cursor-pointer items-center gap-2 rounded-full border border-border/80 glass-bottom-bar px-3.5 py-2 text-xs font-medium text-foreground shadow-[var(--shadow-lift)] transition-all hover:border-primary/50"
             >
               {imp.busy ? (
                 <Loader2 className="h-3.5 w-3.5 animate-spin text-primary" />
@@ -76,10 +76,10 @@ export function GlobalSyncPopups() {
               type="button"
               onClick={() => setAniListSyncDialogOpen(true)}
               className={cn(
-                "flex cursor-pointer items-center gap-2 rounded-full border bg-surface/95 px-3.5 py-2 text-xs font-medium text-foreground shadow-[var(--shadow-lift)] backdrop-blur-md transition-all hover:border-primary/50",
+                "flex cursor-pointer items-center gap-2 rounded-full border glass-bottom-bar px-3.5 py-2 text-xs font-medium text-foreground shadow-[var(--shadow-lift)] transition-all hover:border-primary/50",
                 sync.phase === "rate_limited"
                   ? "border-warning/50"
-                  : "border-border",
+                  : "border-border/80",
               )}
             >
               {sync.phase === "rate_limited" ? (
