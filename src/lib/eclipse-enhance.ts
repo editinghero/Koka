@@ -11,6 +11,15 @@ type EnhancedSelectRecord = {
   destroy: () => void;
 };
 
+type SegmentedTrackRecord = {
+  container: HTMLElement;
+  glider: HTMLSpanElement;
+  observer: MutationObserver;
+  resizeObserver: ResizeObserver | null;
+  sync: (instant?: boolean) => void;
+  destroy: () => void;
+};
+
 let uid = 0;
 
 function createChevronSvg(): SVGSVGElement {
@@ -58,12 +67,101 @@ function setNativeSelectValue(select: HTMLSelectElement, option: HTMLOptionEleme
   select.dispatchEvent(new Event("change", { bubbles: true }));
 }
 
+function isEclipseManagedNode(node: Node): boolean {
+  if (!(node instanceof HTMLElement)) return false;
+  return (
+    node.classList.contains("ec-seg-glider") ||
+    node.classList.contains("ec-picker-trigger") ||
+    node.classList.contains("ec-popup")
+  );
+}
+
+function getDirectButtons(el: HTMLElement): HTMLButtonElement[] {
+  const buttons: HTMLButtonElement[] = [];
+  for (let i = 0; i < el.children.length; i++) {
+    const child = el.children[i];
+    if (!child) continue;
+    if (child instanceof HTMLElement && child.classList.contains("ec-seg-glider")) {
+      continue;
+    }
+    if (child.tagName !== "BUTTON") {
+      return [];
+    }
+    buttons.push(child as HTMLButtonElement);
+  }
+  return buttons;
+}
+
+function isActiveSegmentedButton(btn: HTMLButtonElement): boolean {
+  if (
+    btn.getAttribute("aria-selected") === "true" ||
+    btn.getAttribute("aria-checked") === "true" ||
+    btn.getAttribute("data-state") === "active"
+  ) {
+    return true;
+  }
+  return btn.classList.contains("bg-primary");
+}
+
+function isSegmentedTrack(el: HTMLElement): boolean {
+  if (
+    el.classList.contains("koka-mode-switch") ||
+    el.classList.contains("panel") ||
+    el.classList.contains("ec-popup") ||
+    el.classList.contains("ec-options")
+  ) {
+    return false;
+  }
+  const tag = el.tagName;
+  if (
+    tag === "NAV" ||
+    tag === "ASIDE" ||
+    tag === "HEADER" ||
+    tag === "FOOTER" ||
+    tag === "FORM" ||
+    tag === "MAIN" ||
+    tag === "SECTION" ||
+    tag === "BODY"
+  ) {
+    return false;
+  }
+  if (el.querySelector(".koka-mode-glider")) {
+    return false;
+  }
+
+  const buttons = getDirectButtons(el);
+  if (buttons.length < 2 || buttons.length > 8) {
+    return false;
+  }
+
+  for (const btn of buttons) {
+    if (btn.classList.contains("p-3") || btn.classList.contains("text-left")) {
+      return false;
+    }
+  }
+
+  const role = el.getAttribute("role");
+  const isRoleTrack = role === "tablist" || role === "radiogroup";
+  const hasTightBox =
+    el.classList.contains("border") &&
+    (el.classList.contains("p-0.5") ||
+      el.classList.contains("p-1") ||
+      el.classList.contains("p-1.5"));
+
+  if (!isRoleTrack && !hasTightBox) {
+    return false;
+  }
+
+  return buttons.some((b) => isActiveSegmentedButton(b));
+}
+
 export function mountEclipseEnhancements(): () => void {
   if (typeof document === "undefined" || typeof window === "undefined") {
     return () => undefined;
   }
 
   const records = new Map<HTMLSelectElement, EnhancedSelectRecord>();
+  const segRecords = new Map<HTMLElement, SegmentedTrackRecord>();
   let openRecord: EnhancedSelectRecord | null = null;
 
   function getEffectiveZoom(el: HTMLElement, rect: DOMRect): number {
@@ -78,182 +176,218 @@ export function mountEclipseEnhancements(): () => void {
       getComputedStyle(document.body).zoom;
     const parsed = Number.parseFloat(raw);
     if (!Number.isFinite(parsed) || parsed <= 0) return 1;
-    return parsed > 10 ? parsed / 100 : parsed;
+    return parsed;
   }
 
   function positionPopup(trigger: HTMLButtonElement, popup: HTMLDivElement): void {
-    const gap = 8;
-    const pad = 8;
     const rect = trigger.getBoundingClientRect();
-    const z = getEffectiveZoom(trigger, rect);
-    const tLeft = rect.left / z;
-    const tTop = rect.top / z;
-    const tBottom = rect.bottom / z;
-    const tWidth = rect.width / z;
-    const vw = window.innerWidth / z;
-    const vh = window.innerHeight / z;
+    const zoom = getEffectiveZoom(trigger, rect);
+    const left = rect.left / zoom;
+    const top = rect.top / zoom;
+    const bottom = rect.bottom / zoom;
+    const width = rect.width / zoom;
+    const vw = window.innerWidth / zoom;
+    const vh = window.innerHeight / zoom;
+    const gap = 8;
+    const edge = 12;
+    const minWidth = Math.max(width, 180);
+    const maxWidth = Math.max(180, vw - edge * 2);
+    const finalWidth = Math.min(minWidth, maxWidth);
 
-    const minW = Math.max(tWidth, 160);
-    const maxW = Math.max(160, vw - pad * 2);
-    const targetW = Math.min(minW, maxW);
-    popup.style.width = `${targetW}px`;
-    popup.style.maxWidth = `${maxW}px`;
+    popup.style.minWidth = `${finalWidth}px`;
+    popup.style.maxWidth = `${maxWidth}px`;
 
-    const popupHeight = Math.min(popup.scrollHeight || 240, 300);
-    const spaceBelow = vh - tBottom - gap - pad;
-    const spaceAbove = tTop - gap - pad;
-    const openAbove = spaceBelow < Math.min(popupHeight, 180) && spaceAbove > spaceBelow;
-    const maxH = Math.max(120, Math.min(300, openAbove ? spaceAbove : spaceBelow));
-    popup.style.maxHeight = `${maxH}px`;
+    const below = vh - bottom - gap - edge;
+    const above = top - gap - edge;
+    const placeAbove = below < 200 && above > below;
+    const available = Math.max(120, Math.min(320, placeAbove ? above : below));
+    popup.style.maxHeight = `${available}px`;
 
-    const left = Math.max(pad, Math.min(tLeft, vw - targetW - pad));
-    popup.style.left = `${left}px`;
+    const measuredWidth = Math.max(finalWidth, popup.offsetWidth || finalWidth);
+    const clampedLeft = Math.max(edge, Math.min(left, vw - measuredWidth - edge));
+    popup.style.left = `${clampedLeft}px`;
 
-    if (openAbove) {
-      popup.style.top = "auto";
-      popup.style.bottom = `${vh - tTop + gap}px`;
+    if (placeAbove) {
       popup.dataset["placement"] = "top";
+      popup.style.top = "";
+      popup.style.bottom = `${vh - top + gap}px`;
     } else {
-      popup.style.bottom = "auto";
-      popup.style.top = `${tBottom + gap}px`;
       popup.dataset["placement"] = "bottom";
+      popup.style.bottom = "";
+      popup.style.top = `${bottom + gap}px`;
     }
   }
 
   function enhanceSelect(select: HTMLSelectElement): void {
     if (records.has(select)) return;
-    if (select.multiple || select.size > 1) return;
-    if (select.dataset["ecNative"] === "true") return;
-    if (!select.parentElement) return;
+    if (select.multiple || select.size > 1 || select.dataset["ecNative"] === "true") return;
+    if (select.closest(".ec-popup")) return;
 
-    const id = `ec-select-${++uid}`;
+    const id = `ec-picker-${++uid}`;
     const trigger = document.createElement("button");
     trigger.type = "button";
-    trigger.id = id;
     trigger.className = "ec-picker-trigger";
-    trigger.setAttribute("role", "combobox");
     trigger.setAttribute("aria-haspopup", "listbox");
     trigger.setAttribute("aria-expanded", "false");
-    trigger.setAttribute("aria-controls", `${id}-popup`);
-
-    if (select.classList.contains("w-full")) {
-      trigger.classList.add("ec-picker-full");
-    } else if (select.classList.contains("text-xs")) {
-      trigger.classList.add("ec-picker-compact");
-    }
+    trigger.setAttribute("aria-controls", `${id}-list`);
 
     const labelEl = document.createElement("span");
     labelEl.className = "ec-picker-label";
-    const chevron = createChevronSvg();
-    trigger.append(labelEl, chevron);
+    trigger.appendChild(labelEl);
+    trigger.appendChild(createChevronSvg());
 
     const popup = document.createElement("div");
+    popup.className = "ec-popup";
     popup.id = `${id}-popup`;
-    popup.className = "ec-popup ec-options";
-    popup.setAttribute("role", "listbox");
     popup.dataset["state"] = "closed";
     popup.hidden = true;
 
-    let closeTimer: number | null = null;
+    const list = document.createElement("div");
+    list.className = "ec-options";
+    list.id = `${id}-list`;
+    list.setAttribute("role", "listbox");
+    popup.appendChild(list);
+
+    const prevTabIndex = select.getAttribute("tabindex");
+    const prevAriaHidden = select.getAttribute("aria-hidden");
+
     let activeIndex = -1;
-    let prefix = "";
-    let lastKeyAt = 0;
+    let optionButtons: HTMLButtonElement[] = [];
+    let closeTimer: number | null = null;
+    let lastTriggerClasses = "";
+    let lastAriaLabel: string | null = null;
+    let lastLabelText = "";
+    let lastDisabled: boolean | null = null;
 
-    const visibleOptions = () =>
-      Array.from(select.options).filter(
-        (o) => !o.hidden && !o.parentElement?.hidden,
-      );
+    function syncTriggerClasses(): void {
+      const cls = select.className;
+      const isFull = /\bw-full\b/.test(cls);
+      const isCompact = /\b(h-7|h-8|py-1|text-xs|text-\[11px\])\b/.test(cls);
+      const nextClasses = [
+        "ec-picker-trigger",
+        isFull ? "ec-picker-full" : "",
+        isCompact ? "ec-picker-compact" : "",
+      ]
+        .filter(Boolean)
+        .join(" ");
+      if (nextClasses !== lastTriggerClasses) {
+        trigger.className = nextClasses;
+        lastTriggerClasses = nextClasses;
+      }
 
-    const enabledOptions = () =>
-      visibleOptions().filter((o) => !o.disabled);
+      const ariaLabel = select.getAttribute("aria-label");
+      if (ariaLabel !== lastAriaLabel) {
+        if (ariaLabel) {
+          trigger.setAttribute("aria-label", ariaLabel);
+        } else {
+          trigger.removeAttribute("aria-label");
+        }
+        lastAriaLabel = ariaLabel;
+      }
+    }
 
     function syncLabel(): void {
-      const selected = select.selectedOptions[0] ?? select.options[0];
-      labelEl.textContent = selected?.textContent?.trim() || "Select";
-      trigger.disabled = select.disabled;
-      if (select.id) {
-        const externalLabel = document.querySelector<HTMLLabelElement>(
-          `label[for="${CSS.escape(select.id)}"]`,
-        );
-        if (externalLabel) {
-          if (!externalLabel.id) externalLabel.id = `${id}-label`;
-          trigger.setAttribute("aria-labelledby", `${externalLabel.id} ${id}`);
-        }
+      const selected =
+        select.selectedOptions[0] ?? select.options[select.selectedIndex] ?? select.options[0];
+      const nextText = selected?.textContent?.trim() ?? "";
+      if (nextText !== lastLabelText) {
+        labelEl.textContent = nextText;
+        lastLabelText = nextText;
       }
-      const ariaLabel = select.getAttribute("aria-label");
-      if (ariaLabel) trigger.setAttribute("aria-label", ariaLabel);
+      if (select.disabled !== lastDisabled) {
+        trigger.disabled = select.disabled;
+        lastDisabled = select.disabled;
+      }
+      syncTriggerClasses();
     }
 
-    function setActiveOption(index: number): void {
-      activeIndex = index;
-      popup.querySelector("[data-active]")?.removeAttribute("data-active");
-      const row = popup.querySelector<HTMLElement>(`[data-index="${index}"]`);
-      if (!row) return;
-      row.dataset["active"] = "true";
-      trigger.setAttribute("aria-activedescendant", row.id);
-      const top = row.offsetTop;
-      const bottom = top + row.offsetHeight;
-      if (top < popup.scrollTop) {
-        popup.scrollTop = top - 4;
-      } else if (bottom > popup.scrollTop + popup.clientHeight) {
-        popup.scrollTop = bottom - popup.clientHeight + 4;
-      }
-    }
-
-    function buildOptions(): void {
-      popup.replaceChildren();
-      let group: Element | null = null;
-      const opts = visibleOptions();
-      for (const option of opts) {
-        if (option.parentElement !== group) {
-          group = option.parentElement;
-          if (group && group !== select && group instanceof HTMLOptGroupElement) {
-            const heading = document.createElement("div");
-            heading.className = "ec-options-heading";
-            heading.setAttribute("role", "presentation");
-            heading.textContent = group.label;
-            popup.appendChild(heading);
+    function setActive(index: number): void {
+      if (!optionButtons.length) return;
+      const bounded = Math.max(0, Math.min(optionButtons.length - 1, index));
+      let next = bounded;
+      if (optionButtons[next]?.getAttribute("aria-disabled") === "true") {
+        for (let step = 1; step < optionButtons.length; step++) {
+          const forward = (bounded + step) % optionButtons.length;
+          if (optionButtons[forward]?.getAttribute("aria-disabled") !== "true") {
+            next = forward;
+            break;
           }
         }
-        const row = document.createElement("button");
-        row.type = "button";
-        row.setAttribute("role", "option");
-        row.id = `${id}-opt-${option.index}`;
-        row.dataset["index"] = String(option.index);
-        row.setAttribute("aria-selected", String(option.selected));
-        row.setAttribute("aria-disabled", String(option.disabled));
-        row.disabled = option.disabled;
+      }
+      activeIndex = next;
+      optionButtons.forEach((btn, i) => {
+        if (i === activeIndex) {
+          btn.dataset["active"] = "true";
+          btn.scrollIntoView({ block: "nearest" });
+        } else {
+          delete btn.dataset["active"];
+        }
+      });
+    }
+
+    function rebuildOptions(): void {
+      list.innerHTML = "";
+      optionButtons = [];
+      let optIndex = 0;
+
+      const appendOption = (opt: HTMLOptionElement) => {
+        const idx = optIndex++;
+        const btn = document.createElement("button");
+        btn.type = "button";
+        btn.setAttribute("role", "option");
+        const isSelected = opt.index === select.selectedIndex;
+        btn.setAttribute("aria-selected", isSelected ? "true" : "false");
+        if (opt.disabled) {
+          btn.setAttribute("aria-disabled", "true");
+        }
+
         const text = document.createElement("span");
         text.className = "ec-option-text";
-        text.textContent = option.textContent?.trim() ?? option.label;
-        row.appendChild(text);
-        if (option.selected) {
-          row.appendChild(createCheckSvg());
-        }
-        popup.appendChild(row);
-      }
-      const current = enabledOptions().find((o) => o.selected) ?? enabledOptions()[0];
-      if (current) setActiveOption(current.index);
-    }
+        text.textContent = opt.textContent?.trim() ?? "";
+        btn.appendChild(text);
 
-    function close(restoreFocus = false): void {
-      if (popup.dataset["state"] === "closed" && popup.hidden) return;
-      if (openRecord === record) openRecord = null;
-      trigger.setAttribute("aria-expanded", "false");
-      trigger.removeAttribute("aria-activedescendant");
-      popup.dataset["state"] = "closed";
-      if (closeTimer) window.clearTimeout(closeTimer);
-      closeTimer = window.setTimeout(() => {
-        if (popup.dataset["state"] === "closed") {
-          popup.hidden = true;
-          if (popup.parentElement === document.body) {
-            popup.remove();
-          }
+        if (isSelected) {
+          btn.appendChild(createCheckSvg());
         }
-      }, 160);
-      if (restoreFocus) {
-        trigger.focus({ preventScroll: true });
+
+        btn.addEventListener("pointerenter", () => {
+          if (!opt.disabled) setActive(idx);
+        });
+
+        btn.addEventListener("click", (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          if (opt.disabled) return;
+          setNativeSelectValue(select, opt);
+          syncLabel();
+          close(true);
+        });
+
+        optionButtons.push(btn);
+        list.appendChild(btn);
+      };
+
+      for (const child of Array.from(select.children)) {
+        if (child.tagName === "OPTGROUP") {
+          const group = child as HTMLOptGroupElement;
+          const heading = document.createElement("div");
+          heading.className = "ec-options-heading";
+          heading.textContent = group.label;
+          list.appendChild(heading);
+          for (const opt of Array.from(group.children)) {
+            if (opt.tagName === "OPTION") {
+              appendOption(opt as HTMLOptionElement);
+            }
+          }
+        } else if (child.tagName === "OPTION") {
+          appendOption(child as HTMLOptionElement);
+        }
       }
+
+      const selectedIdx = optionButtons.findIndex(
+        (btn) => btn.getAttribute("aria-selected") === "true",
+      );
+      setActive(selectedIdx >= 0 ? selectedIdx : 0);
     }
 
     function open(): void {
@@ -261,157 +395,120 @@ export function mountEclipseEnhancements(): () => void {
       if (openRecord && openRecord !== record) {
         openRecord.close(false);
       }
-      if (closeTimer) {
+      if (closeTimer !== null) {
         window.clearTimeout(closeTimer);
         closeTimer = null;
       }
-      buildOptions();
-      if (popup.parentElement !== document.body) {
+      rebuildOptions();
+      if (!popup.isConnected) {
         document.body.appendChild(popup);
       }
       popup.hidden = false;
+      popup.dataset["state"] = "closed";
       positionPopup(trigger, popup);
-      void popup.offsetWidth;
-      popup.dataset["state"] = "open";
+      requestAnimationFrame(() => {
+        positionPopup(trigger, popup);
+        popup.dataset["state"] = "open";
+        const selected = optionButtons.find(
+          (b) => b.getAttribute("aria-selected") === "true",
+        );
+        selected?.scrollIntoView({ block: "nearest" });
+      });
       trigger.setAttribute("aria-expanded", "true");
       openRecord = record;
     }
 
-    function commit(index: number): void {
-      const option = select.options[index];
-      if (!option || option.disabled) return;
-      const changed = select.selectedIndex !== index;
-      close(true);
-      if (changed) {
-        setNativeSelectValue(select, option);
+    function close(restoreFocus = false): void {
+      if (openRecord === record) {
+        openRecord = null;
       }
-      syncLabel();
+      trigger.setAttribute("aria-expanded", "false");
+      popup.dataset["state"] = "closed";
+      if (closeTimer !== null) {
+        window.clearTimeout(closeTimer);
+      }
+      closeTimer = window.setTimeout(() => {
+        popup.hidden = true;
+        closeTimer = null;
+      }, 190);
+      if (restoreFocus) {
+        trigger.focus({ preventScroll: true });
+      }
     }
 
     const onTriggerClick = (e: MouseEvent) => {
       e.preventDefault();
       e.stopPropagation();
-      if (popup.dataset["state"] === "open") {
-        close(true);
+      if (openRecord === record) {
+        close(false);
       } else {
         open();
       }
     };
 
     const onTriggerKeyDown = (e: KeyboardEvent) => {
-      const isOpen = popup.dataset["state"] === "open";
-      if (e.key === "Escape" && isOpen) {
+      if (select.disabled) return;
+      if (openRecord !== record) {
+        if (e.key === "ArrowDown" || e.key === "ArrowUp" || e.key === "Enter" || e.key === " ") {
+          e.preventDefault();
+          open();
+        }
+        return;
+      }
+
+      if (e.key === "Escape" || e.key === "Tab") {
         e.preventDefault();
-        e.stopPropagation();
         close(true);
-        return;
-      }
-      if (e.key === "Tab") {
-        if (isOpen) close(false);
-        return;
-      }
-      if (e.key === "Enter" || e.key === " ") {
+      } else if (e.key === "ArrowDown") {
         e.preventDefault();
-        if (!isOpen) {
-          open();
-        } else if (activeIndex >= 0) {
-          commit(activeIndex);
-        } else {
-          close(true);
-        }
-        return;
-      }
-      if (e.ctrlKey || e.metaKey || e.altKey) return;
-      const items = enabledOptions();
-      if (!items.length) return;
-      if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+        setActive((activeIndex + 1) % Math.max(1, optionButtons.length));
+      } else if (e.key === "ArrowUp") {
         e.preventDefault();
-        if (!isOpen) {
-          open();
-          return;
-        }
-        const pos = items.findIndex((o) => o.index === activeIndex);
-        const delta = e.key === "ArrowDown" ? 1 : -1;
-        const next = items[Math.max(0, Math.min(items.length - 1, pos + delta))];
-        if (next) setActiveOption(next.index);
-        return;
-      }
-      if (e.key === "Home") {
-        e.preventDefault();
-        if (!isOpen) open();
-        setActiveOption(items[0]!.index);
-        return;
-      }
-      if (e.key === "End") {
-        e.preventDefault();
-        if (!isOpen) open();
-        setActiveOption(items[items.length - 1]!.index);
-        return;
-      }
-      if (e.key.length === 1) {
-        e.preventDefault();
-        if (!isOpen) open();
-        const now = performance.now();
-        prefix = (now - lastKeyAt < 600 ? prefix : "") + e.key.toLowerCase();
-        lastKeyAt = now;
-        const pos = items.findIndex((o) => o.index === activeIndex);
-        const ordered = [...items.slice(pos + 1), ...items.slice(0, pos + 1)];
-        let hit = ordered.find((o) =>
-          (o.textContent?.trim() ?? "").toLowerCase().startsWith(prefix),
+        setActive(
+          (activeIndex - 1 + Math.max(1, optionButtons.length)) %
+            Math.max(1, optionButtons.length),
         );
-        if (!hit && prefix.length > 1) {
-          prefix = e.key.toLowerCase();
-          hit = ordered.find((o) =>
-            (o.textContent?.trim() ?? "").toLowerCase().startsWith(prefix),
-          );
-        }
-        if (hit) setActiveOption(hit.index);
+      } else if (e.key === "Home") {
+        e.preventDefault();
+        setActive(0);
+      } else if (e.key === "End") {
+        e.preventDefault();
+        setActive(optionButtons.length - 1);
+      } else if (e.key === "Enter" || e.key === " ") {
+        e.preventDefault();
+        optionButtons[activeIndex]?.click();
       }
     };
 
-    const onPopupMouseDown = (e: MouseEvent) => {
-      e.preventDefault();
+    const onSelectChange = () => {
+      syncLabel();
+      if (openRecord === record) {
+        rebuildOptions();
+      }
     };
-
-    const onPopupClick = (e: MouseEvent) => {
-      const target = e.target as HTMLElement | null;
-      const row = target?.closest<HTMLElement>("[role='option']");
-      if (!row || row.getAttribute("aria-disabled") === "true") return;
-      const idx = Number(row.dataset["index"]);
-      if (!Number.isNaN(idx)) commit(idx);
-    };
-
-    const onSelectChange = () => syncLabel();
-    const onSelectFocus = () => trigger.focus();
-
-    trigger.addEventListener("click", onTriggerClick);
-    trigger.addEventListener("keydown", onTriggerKeyDown);
-    popup.addEventListener("mousedown", onPopupMouseDown);
-    popup.addEventListener("click", onPopupClick);
-    select.addEventListener("change", onSelectChange);
-    select.addEventListener("input", onSelectChange);
-    select.addEventListener("focus", onSelectFocus);
-
-    const prevTabIndex = select.getAttribute("tabindex");
-    const prevAriaHidden = select.getAttribute("aria-hidden");
-    select.classList.add("ec-sr-select");
-    select.tabIndex = -1;
-    select.setAttribute("aria-hidden", "true");
-    select.insertAdjacentElement("afterend", trigger);
 
     const observer = new MutationObserver(() => {
       syncLabel();
-      if (popup.dataset["state"] === "open") {
-        buildOptions();
-        positionPopup(trigger, popup);
+      if (openRecord === record) {
+        rebuildOptions();
       }
     });
     observer.observe(select, {
-      attributes: true,
       childList: true,
       subtree: true,
-      characterData: true,
+      attributes: true,
+      attributeFilter: ["disabled", "class", "aria-label"],
     });
+
+    select.classList.add("ec-sr-select");
+    select.setAttribute("tabindex", "-1");
+    select.setAttribute("aria-hidden", "true");
+    select.insertAdjacentElement("afterend", trigger);
+    select.addEventListener("change", onSelectChange);
+    select.addEventListener("input", onSelectChange);
+    trigger.addEventListener("click", onTriggerClick);
+    trigger.addEventListener("keydown", onTriggerKeyDown);
+    syncLabel();
 
     const record: EnhancedSelectRecord = {
       select,
@@ -423,53 +520,211 @@ export function mountEclipseEnhancements(): () => void {
       prevAriaHidden,
       sync: syncLabel,
       close,
-      destroy() {
-        if (closeTimer) window.clearTimeout(closeTimer);
-        if (openRecord === record) openRecord = null;
+      destroy: () => {
+        if (openRecord === record) {
+          openRecord = null;
+        }
+        if (closeTimer !== null) {
+          window.clearTimeout(closeTimer);
+          closeTimer = null;
+        }
         observer.disconnect();
-        trigger.removeEventListener("click", onTriggerClick);
-        trigger.removeEventListener("keydown", onTriggerKeyDown);
-        popup.removeEventListener("mousedown", onPopupMouseDown);
-        popup.removeEventListener("click", onPopupClick);
         select.removeEventListener("change", onSelectChange);
         select.removeEventListener("input", onSelectChange);
-        select.removeEventListener("focus", onSelectFocus);
+        trigger.removeEventListener("click", onTriggerClick);
+        trigger.removeEventListener("keydown", onTriggerKeyDown);
+        select.classList.remove("ec-sr-select");
+        if (prevTabIndex === null) {
+          select.removeAttribute("tabindex");
+        } else {
+          select.setAttribute("tabindex", prevTabIndex);
+        }
+        if (prevAriaHidden === null) {
+          select.removeAttribute("aria-hidden");
+        } else {
+          select.setAttribute("aria-hidden", prevAriaHidden);
+        }
         trigger.remove();
         popup.remove();
-        select.classList.remove("ec-sr-select");
-        if (prevTabIndex === null) select.removeAttribute("tabindex");
-        else select.setAttribute("tabindex", prevTabIndex);
-        if (prevAriaHidden === null) select.removeAttribute("aria-hidden");
-        else select.setAttribute("aria-hidden", prevAriaHidden);
-        records.delete(select);
       },
     };
 
     records.set(select, record);
-    syncLabel();
+  }
+
+  function enhanceSegmentedTrack(container: HTMLElement): void {
+    if (segRecords.has(container)) return;
+
+    const glider = document.createElement("span");
+    glider.className = "ec-seg-glider";
+    glider.setAttribute("aria-hidden", "true");
+
+    let positioned = false;
+    let lastKey = "";
+    let rafId: number | null = null;
+
+    function sync(instant = false): void {
+      if (!container.isConnected) return;
+      const buttons = getDirectButtons(container);
+      if (buttons.length < 2) {
+        glider.style.opacity = "0";
+        return;
+      }
+
+      let activeBtn: HTMLButtonElement | null = null;
+      for (const btn of buttons) {
+        const active = isActiveSegmentedButton(btn);
+        if (active && !activeBtn) {
+          activeBtn = btn;
+        }
+        const prev = btn.getAttribute("data-ec-seg-active") === "true";
+        if (active !== prev) {
+          if (active) {
+            btn.setAttribute("data-ec-seg-active", "true");
+          } else {
+            btn.removeAttribute("data-ec-seg-active");
+          }
+        }
+      }
+
+      if (!activeBtn) {
+        glider.style.opacity = "0";
+        return;
+      }
+
+      const x = activeBtn.offsetLeft;
+      const y = activeBtn.offsetTop;
+      const w = activeBtn.offsetWidth;
+      const h = activeBtn.offsetHeight;
+      if (w <= 0 || h <= 0) {
+        glider.style.opacity = "0";
+        return;
+      }
+
+      const firstTop = buttons[0]?.offsetTop ?? 0;
+      const stacked = buttons.some((b) => Math.abs(b.offsetTop - firstTop) > 4);
+      const nextStacked = stacked ? "true" : "false";
+      if (container.getAttribute("data-ec-seg-stacked") !== nextStacked) {
+        container.setAttribute("data-ec-seg-stacked", nextStacked);
+      }
+
+      const key = `${x}:${y}:${w}:${h}:${nextStacked}`;
+      if (key === lastKey && positioned) {
+        return;
+      }
+      lastKey = key;
+
+      const skipAnim = !positioned || instant;
+      if (skipAnim) {
+        glider.style.transition = "none";
+      }
+      glider.style.width = `${w}px`;
+      glider.style.height = `${h}px`;
+      glider.style.transform = `translate3d(${x}px, ${y}px, 0)`;
+      glider.style.opacity = "1";
+
+      if (skipAnim) {
+        void glider.offsetWidth;
+        if (rafId !== null) cancelAnimationFrame(rafId);
+        rafId = requestAnimationFrame(() => {
+          rafId = null;
+          glider.style.transition = "";
+        });
+      }
+      positioned = true;
+    }
+
+    container.setAttribute("data-ec-segmented", "true");
+    container.appendChild(glider);
+
+    const observer = new MutationObserver((mutations) => {
+      for (const m of mutations) {
+        if (m.target === glider) continue;
+        if (m.type === "attributes" && m.attributeName === "data-ec-seg-active") continue;
+        sync(false);
+        return;
+      }
+    });
+    observer.observe(container, {
+      attributes: true,
+      attributeFilter: ["class", "aria-selected", "aria-checked", "data-state"],
+      subtree: true,
+      childList: true,
+    });
+
+    const resizeObserver =
+      typeof ResizeObserver !== "undefined"
+        ? new ResizeObserver(() => {
+            sync(true);
+          })
+        : null;
+    resizeObserver?.observe(container);
+
+    sync(true);
+
+    segRecords.set(container, {
+      container,
+      glider,
+      observer,
+      resizeObserver,
+      sync,
+      destroy: () => {
+        if (rafId !== null) {
+          cancelAnimationFrame(rafId);
+          rafId = null;
+        }
+        observer.disconnect();
+        resizeObserver?.disconnect();
+        container.removeAttribute("data-ec-segmented");
+        container.removeAttribute("data-ec-seg-stacked");
+        for (const btn of getDirectButtons(container)) {
+          btn.removeAttribute("data-ec-seg-active");
+        }
+        glider.remove();
+      },
+    });
   }
 
   function scan(): void {
-    const selects = document.querySelectorAll<HTMLSelectElement>("select");
-    selects.forEach((select) => enhanceSelect(select));
-    for (const [select, rec] of records.entries()) {
-      if (!select.isConnected) {
+    for (const [sel, rec] of Array.from(records.entries())) {
+      if (!sel.isConnected) {
         rec.destroy();
+        records.delete(sel);
       }
     }
+    const selects = document.querySelectorAll<HTMLSelectElement>("select");
+    selects.forEach((sel) => enhanceSelect(sel));
+
+    for (const [el, rec] of Array.from(segRecords.entries())) {
+      if (!el.isConnected || !isSegmentedTrack(el)) {
+        rec.destroy();
+        segRecords.delete(el);
+      } else {
+        rec.sync(false);
+      }
+    }
+
+    const candidates = document.querySelectorAll<HTMLElement>(
+      '[role="tablist"], [role="radiogroup"], div.border',
+    );
+    candidates.forEach((el) => {
+      if (!segRecords.has(el) && isSegmentedTrack(el)) {
+        enhanceSegmentedTrack(el);
+      }
+    });
   }
 
-  function hasSelectNode(nodes: NodeList): boolean {
+  function hasRelevantNode(nodes: NodeList): boolean {
     for (let i = 0; i < nodes.length; i++) {
       const node = nodes[i];
-      if (!(node instanceof Element)) continue;
-      if (
-        node.classList.contains("ec-picker-trigger") ||
-        node.classList.contains("ec-popup")
-      ) {
+      if (!(node instanceof HTMLElement) || isEclipseManagedNode(node)) {
         continue;
       }
-      if (node.tagName === "SELECT" || node.querySelector("select")) {
+      if (
+        node.tagName === "SELECT" ||
+        node.tagName === "BUTTON" ||
+        node.querySelector("select, button")
+      ) {
         return true;
       }
     }
@@ -489,6 +744,11 @@ export function mountEclipseEnhancements(): () => void {
   };
 
   const onWindowScrollOrResize = (e: Event) => {
+    if (e.type === "resize") {
+      for (const rec of segRecords.values()) {
+        rec.sync(true);
+      }
+    }
     if (!openRecord) return;
     if (e.target instanceof Node && openRecord.popup.contains(e.target)) {
       return;
@@ -512,7 +772,7 @@ export function mountEclipseEnhancements(): () => void {
 
   const bodyObserver = new MutationObserver((mutations) => {
     for (const m of mutations) {
-      if (hasSelectNode(m.addedNodes) || hasSelectNode(m.removedNodes)) {
+      if (hasRelevantNode(m.addedNodes) || hasRelevantNode(m.removedNodes)) {
         scheduleScan();
         return;
       }
@@ -534,5 +794,9 @@ export function mountEclipseEnhancements(): () => void {
       rec.destroy();
     }
     records.clear();
+    for (const rec of Array.from(segRecords.values())) {
+      rec.destroy();
+    }
+    segRecords.clear();
   };
 }

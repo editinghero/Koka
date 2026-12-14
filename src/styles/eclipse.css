@@ -255,7 +255,7 @@ a:hover .ec-mark {
 
 :root:not(.dark)[data-theme="eclipse"] {
   --ec-bg: #f4f1ec;
-  --ec-panel: #faf8f5;
+  --ec-panel: #fcfaf7;
   --ec-raised: #e6e1d9;
   --ec-text: #26211e;
   --ec-soft: #554f49;
@@ -271,9 +271,7 @@ a:hover .ec-mark {
   --ec-field: #f2efeb;
   --ec-pop: #fcfaf6;
   --ec-depth: 0 12px 30px #4937211c, 0 3px 6px #42301b18;
-  --ec-surface:
-    linear-gradient(135deg, #ffffffa8, #ffffff24),
-    var(--ec-panel);
+  --ec-surface: var(--ec-panel);
   --ec-rim: linear-gradient(140deg, #fff, #a4978566 40%, #ae9a865e 69%, #fff);
   --ec-glass: linear-gradient(165deg, #fffefa, #dfd8cf 56%, #f7f1e8);
   --ec-gloss:
@@ -431,23 +429,88 @@ a:hover .ec-mark {
 }
 
 :root[data-theme="eclipse"] [role="tablist"],
-:root[data-theme="eclipse"] [role="radiogroup"].rounded-full {
-  border: 1px solid var(--ec-line);
-  background: var(--ec-field);
+:root[data-theme="eclipse"] [role="radiogroup"].rounded-full,
+:root[data-theme="eclipse"] [data-ec-segmented="true"] {
+  position: relative;
+  border: 1px solid var(--ec-line) !important;
+  background: var(--ec-field) !important;
   box-shadow: var(--ec-recess);
   border-radius: var(--ec-pill);
   padding: 0.22rem;
 }
 
+:root[data-theme="eclipse"] [data-ec-segmented="true"][data-ec-seg-stacked="true"] {
+  border-radius: 0.95rem;
+}
+
 :root[data-theme="eclipse"] [role="tablist"] [role="tab"],
-:root[data-theme="eclipse"] [role="radiogroup"].rounded-full [role="radio"] {
+:root[data-theme="eclipse"] [role="radiogroup"].rounded-full [role="radio"],
+:root[data-theme="eclipse"] [data-ec-segmented="true"] > button {
   position: relative;
+  z-index: 1;
   border-radius: var(--ec-pill);
   letter-spacing: -0.014em;
   transition:
     color var(--ec-speed) var(--ec-ease),
     background var(--ec-speed) var(--ec-ease),
     box-shadow var(--ec-speed) var(--ec-ease);
+}
+
+:root[data-theme="eclipse"] [data-ec-segmented="true"] > button {
+  background: transparent !important;
+  border-color: transparent !important;
+  box-shadow: none !important;
+  color: var(--ec-soft);
+}
+
+:root[data-theme="eclipse"] [data-ec-segmented="true"] > button:hover {
+  color: var(--ec-text);
+  filter: none !important;
+  transform: none !important;
+}
+
+:root[data-theme="eclipse"] [data-ec-segmented="true"] > button[data-ec-seg-active="true"] {
+  color: var(--ec-text) !important;
+  font-weight: 560;
+}
+
+:root[data-theme="eclipse"] [data-ec-segmented="true"] > button::before {
+  display: none !important;
+}
+
+:root[data-theme="eclipse"] .ec-seg-glider {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 0;
+  pointer-events: none;
+  border-radius: var(--ec-pill);
+  background: var(--ec-glass);
+  box-shadow: var(--ec-gloss);
+  transition:
+    transform 300ms var(--ec-ease),
+    width 300ms var(--ec-ease),
+    height 300ms var(--ec-ease),
+    opacity 180ms var(--ec-ease);
+  will-change: transform, width, height;
+}
+
+:root[data-theme="eclipse"] [data-ec-segmented="true"][data-ec-seg-stacked="true"] > .ec-seg-glider {
+  border-radius: 0.72rem;
+}
+
+:root[data-theme="eclipse"] .ec-seg-glider::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  padding: 1px;
+  pointer-events: none;
+  background: var(--ec-rim);
+  mask: linear-gradient(black 0 0) content-box, linear-gradient(black 0 0);
+  -webkit-mask: linear-gradient(black 0 0) content-box, linear-gradient(black 0 0);
+  mask-composite: exclude;
+  -webkit-mask-composite: xor;
 }
 
 :root[data-theme="eclipse"] .koka-mode-switch .koka-mode-glider {
@@ -479,16 +542,16 @@ a:hover .ec-mark {
   box-shadow: none;
 }
 
-:root[data-theme="eclipse"] [role="tablist"]:not(.koka-mode-switch) [role="tab"][aria-selected="true"],
-:root[data-theme="eclipse"] [role="tablist"]:not(.koka-mode-switch) [role="tab"][data-state="active"],
-:root[data-theme="eclipse"] [role="radiogroup"].rounded-full [role="radio"][aria-checked="true"] {
+:root[data-theme="eclipse"] [role="tablist"]:not(.koka-mode-switch):not([data-ec-segmented="true"]) [role="tab"][aria-selected="true"],
+:root[data-theme="eclipse"] [role="tablist"]:not(.koka-mode-switch):not([data-ec-segmented="true"]) [role="tab"][data-state="active"],
+:root[data-theme="eclipse"] [role="radiogroup"].rounded-full:not([data-ec-segmented="true"]) [role="radio"][aria-checked="true"] {
   background: var(--ec-glass);
   color: var(--ec-text);
   box-shadow: var(--ec-gloss);
 }
 
-:root[data-theme="eclipse"] [role="tablist"]:not(.koka-mode-switch) [role="tab"][aria-selected="true"]::before,
-:root[data-theme="eclipse"] [role="tablist"]:not(.koka-mode-switch) [role="tab"][data-state="active"]::before {
+:root[data-theme="eclipse"] [role="tablist"]:not(.koka-mode-switch):not([data-ec-segmented="true"]) [role="tab"][aria-selected="true"]::before,
+:root[data-theme="eclipse"] [role="tablist"]:not(.koka-mode-switch):not([data-ec-segmented="true"]) [role="tab"][data-state="active"]::before {
   content: "";
   position: absolute;
   inset: 0;
@@ -502,7 +565,7 @@ a:hover .ec-mark {
   -webkit-mask-composite: xor;
 }
 
-:root[data-theme="eclipse"] button.bg-primary,
+:root[data-theme="eclipse"] button.bg-primary:not([data-ec-seg-active]),
 :root[data-theme="eclipse"] a.bg-primary,
 :root[data-theme="eclipse"] [data-ec-primary="true"] {
   background: var(--ec-primary-bg);
@@ -518,22 +581,31 @@ a:hover .ec-mark {
     box-shadow var(--ec-speed);
 }
 
-:root[data-theme="eclipse"] button.bg-primary:hover:not(:disabled),
+:root[data-theme="eclipse"] button.bg-primary:not([data-ec-seg-active]):hover:not(:disabled),
 :root[data-theme="eclipse"] a.bg-primary:hover {
   filter: brightness(1.06);
   transform: translateY(-1px);
 }
 
-:root[data-theme="eclipse"] button.bg-primary:active:not(:disabled),
+:root[data-theme="eclipse"] button.bg-primary:not([data-ec-seg-active]):active:not(:disabled),
 :root[data-theme="eclipse"] a.bg-primary:active {
   transform: translateY(1px);
   filter: brightness(0.94);
 }
 
-:root[data-theme="eclipse"] button[class*="border-input"]:not(.ec-picker-trigger),
-:root[data-theme="eclipse"] button[class*="bg-secondary"]:not(.ec-picker-trigger),
+:root[data-theme="eclipse"] p.bg-primary.text-primary-foreground {
+  background: var(--ec-primary-bg);
+  color: var(--ec-primary-fg);
+  box-shadow: var(--ec-primary-shadow);
+  font-weight: 500;
+}
+
+:root[data-theme="eclipse"] button[class*="border-input"]:not(.ec-picker-trigger):not([data-ec-seg-active]),
+:root[data-theme="eclipse"] button[class*="bg-secondary"]:not(.ec-picker-trigger):not([data-ec-seg-active]):not(.text-left),
 :root[data-theme="eclipse"] .koka-island button[class*="border-border"]:not([role="tab"]):not(:has(kbd)),
-:root[data-theme="eclipse"] aside button[class*="border-border"]:not(:has(kbd)) {
+:root[data-theme="eclipse"] aside button[class*="border-border"]:not(:has(kbd)),
+:root[data-theme="eclipse"] button[class*="border-primary"][class*="bg-primary/"]:not(.text-left):not([data-ec-seg-active]),
+:root[data-theme="eclipse"] button.flex-1[class*="border-primary"]:not(.text-left) {
   position: relative;
   background: var(--ec-glass);
   color: var(--ec-text);
@@ -543,13 +615,21 @@ a:hover .ec-mark {
   transition:
     filter var(--ec-speed),
     transform var(--ec-speed) var(--ec-ease),
-    box-shadow var(--ec-speed);
+    box-shadow var(--ec-speed),
+    color var(--ec-speed) var(--ec-ease);
 }
 
-:root[data-theme="eclipse"] button[class*="border-input"]:not(.ec-picker-trigger)::before,
-:root[data-theme="eclipse"] button[class*="bg-secondary"]:not(.ec-picker-trigger)::before,
+:root[data-theme="eclipse"] button[class*="border-primary"][class*="bg-primary/"]:not(.text-left):not([data-ec-seg-active]) {
+  color: var(--ec-accent);
+  font-weight: 550;
+}
+
+:root[data-theme="eclipse"] button[class*="border-input"]:not(.ec-picker-trigger):not([data-ec-seg-active])::before,
+:root[data-theme="eclipse"] button[class*="bg-secondary"]:not(.ec-picker-trigger):not([data-ec-seg-active]):not(.text-left)::before,
 :root[data-theme="eclipse"] .koka-island button[class*="border-border"]:not([role="tab"]):not(:has(kbd))::before,
-:root[data-theme="eclipse"] aside button[class*="border-border"]:not(:has(kbd))::before {
+:root[data-theme="eclipse"] aside button[class*="border-border"]:not(:has(kbd))::before,
+:root[data-theme="eclipse"] button[class*="border-primary"][class*="bg-primary/"]:not(.text-left):not([data-ec-seg-active])::before,
+:root[data-theme="eclipse"] button.flex-1[class*="border-primary"]:not(.text-left)::before {
   content: "";
   position: absolute;
   inset: 0;
@@ -561,6 +641,75 @@ a:hover .ec-mark {
   -webkit-mask: linear-gradient(black 0 0) content-box, linear-gradient(black 0 0);
   mask-composite: exclude;
   -webkit-mask-composite: xor;
+}
+
+:root[data-theme="eclipse"] button.rounded-full[class*="border-border"]:not([role="tab"]):not([role="radio"]):not(.ec-picker-trigger):not(.glass-bottom-bar):not(:has(kbd)):not([data-ec-seg-active]):not(.text-left),
+:root[data-theme="eclipse"] button.rounded-lg[class*="border-border"]:not([role="tab"]):not([role="radio"]):not(.ec-picker-trigger):not(.glass-bottom-bar):not(:has(kbd)):not([data-ec-seg-active]):not(.text-left),
+:root[data-theme="eclipse"] button.rounded-xl[class*="border-border"]:not([role="tab"]):not([role="radio"]):not(.ec-picker-trigger):not(.glass-bottom-bar):not(:has(kbd)):not([data-ec-seg-active]):not(.text-left),
+:root[data-theme="eclipse"] a.rounded-full[class*="border-border"]:not(.glass-bottom-bar),
+:root[data-theme="eclipse"] a.rounded-md[class*="border-border"] {
+  background: var(--ec-raised);
+  color: var(--ec-soft);
+  border: 1px solid var(--ec-line);
+  border-radius: var(--ec-pill);
+  box-shadow: inset 0 1px 0 #ffffff18, 0 1px 3px #0003;
+  transition:
+    background var(--ec-speed) var(--ec-ease),
+    border-color var(--ec-speed) var(--ec-ease),
+    color var(--ec-speed) var(--ec-ease),
+    transform var(--ec-speed) var(--ec-ease),
+    box-shadow var(--ec-speed) var(--ec-ease);
+}
+
+:root:not(.dark)[data-theme="eclipse"] button.rounded-full[class*="border-border"]:not([role="tab"]):not([role="radio"]):not(.ec-picker-trigger):not(.glass-bottom-bar):not(:has(kbd)):not([data-ec-seg-active]):not(.text-left),
+:root:not(.dark)[data-theme="eclipse"] button.rounded-lg[class*="border-border"]:not([role="tab"]):not([role="radio"]):not(.ec-picker-trigger):not(.glass-bottom-bar):not(:has(kbd)):not([data-ec-seg-active]):not(.text-left),
+:root:not(.dark)[data-theme="eclipse"] button.rounded-xl[class*="border-border"]:not([role="tab"]):not([role="radio"]):not(.ec-picker-trigger):not(.glass-bottom-bar):not(:has(kbd)):not([data-ec-seg-active]):not(.text-left),
+:root:not(.dark)[data-theme="eclipse"] a.rounded-full[class*="border-border"]:not(.glass-bottom-bar),
+:root:not(.dark)[data-theme="eclipse"] a.rounded-md[class*="border-border"] {
+  box-shadow: inset 0 1px 0 #ffffffb0, 0 1px 3px #42301b14;
+}
+
+:root[data-theme="eclipse"] button.rounded-full[class*="border-border"]:not([role="tab"]):not([role="radio"]):not(.ec-picker-trigger):not(.glass-bottom-bar):not(:has(kbd)):not([data-ec-seg-active]):not(.text-left):hover:not(:disabled),
+:root[data-theme="eclipse"] button.rounded-lg[class*="border-border"]:not([role="tab"]):not([role="radio"]):not(.ec-picker-trigger):not(.glass-bottom-bar):not(:has(kbd)):not([data-ec-seg-active]):not(.text-left):hover:not(:disabled),
+:root[data-theme="eclipse"] button.rounded-xl[class*="border-border"]:not([role="tab"]):not([role="radio"]):not(.ec-picker-trigger):not(.glass-bottom-bar):not(:has(kbd)):not([data-ec-seg-active]):not(.text-left):hover:not(:disabled),
+:root[data-theme="eclipse"] a.rounded-full[class*="border-border"]:not(.glass-bottom-bar):hover,
+:root[data-theme="eclipse"] a.rounded-md[class*="border-border"]:hover {
+  background: var(--ec-glass);
+  border-color: var(--ec-border);
+  color: var(--ec-text);
+  transform: translateY(-1px);
+  box-shadow: var(--ec-gloss);
+}
+
+:root[data-theme="eclipse"] button.rounded-full[class*="border-border"]:not([role="tab"]):not([role="radio"]):not(.ec-picker-trigger):not(.glass-bottom-bar):not(:has(kbd)):not([data-ec-seg-active]):not(.text-left):active:not(:disabled),
+:root[data-theme="eclipse"] button.rounded-lg[class*="border-border"]:not([role="tab"]):not([role="radio"]):not(.ec-picker-trigger):not(.glass-bottom-bar):not(:has(kbd)):not([data-ec-seg-active]):not(.text-left):active:not(:disabled),
+:root[data-theme="eclipse"] button.rounded-xl[class*="border-border"]:not([role="tab"]):not([role="radio"]):not(.ec-picker-trigger):not(.glass-bottom-bar):not(:has(kbd)):not([data-ec-seg-active]):not(.text-left):active:not(:disabled) {
+  transform: translateY(1px);
+  box-shadow: var(--ec-recess);
+}
+
+:root[data-theme="eclipse"] button.text-left[class*="border-border"],
+:root[data-theme="eclipse"] button.text-left[class*="border-primary"] {
+  background: var(--ec-surface);
+  border-radius: 1rem;
+  box-shadow: inset 0 1px 0 #ffffff18;
+  transition:
+    border-color var(--ec-speed) var(--ec-ease),
+    background var(--ec-speed) var(--ec-ease),
+    transform var(--ec-speed) var(--ec-ease),
+    box-shadow var(--ec-speed) var(--ec-ease);
+}
+
+:root[data-theme="eclipse"] button.text-left[class*="border-border"]:hover,
+:root[data-theme="eclipse"] button.text-left[class*="border-primary"]:hover {
+  border-color: var(--ec-border);
+  transform: translateY(-1px);
+}
+
+:root[data-theme="eclipse"] button.text-left[class*="border-primary"] {
+  border-color: var(--ec-accent);
+  background: var(--ec-raised);
+  box-shadow: inset 0 1px 0 #ffffff24, var(--ec-depth);
 }
 
 :root[data-theme="eclipse"] .koka-island button:has(kbd),
@@ -581,22 +730,43 @@ a:hover .ec-mark {
   color: var(--ec-text);
 }
 
-:root[data-theme="eclipse"] button[class*="border-input"]:not(.ec-picker-trigger):hover:not(:disabled),
-:root[data-theme="eclipse"] button[class*="bg-secondary"]:not(.ec-picker-trigger):hover:not(:disabled),
+:root[data-theme="eclipse"] button[class*="border-input"]:not(.ec-picker-trigger):not([data-ec-seg-active]):hover:not(:disabled),
+:root[data-theme="eclipse"] button[class*="bg-secondary"]:not(.ec-picker-trigger):not([data-ec-seg-active]):not(.text-left):hover:not(:disabled),
 :root[data-theme="eclipse"] .koka-island button[class*="border-border"]:not([role="tab"]):not(:has(kbd)):hover:not(:disabled),
-:root[data-theme="eclipse"] aside button[class*="border-border"]:not(:has(kbd)):hover:not(:disabled) {
+:root[data-theme="eclipse"] aside button[class*="border-border"]:not(:has(kbd)):hover:not(:disabled),
+:root[data-theme="eclipse"] button[class*="border-primary"][class*="bg-primary/"]:not(.text-left):not([data-ec-seg-active]):hover:not(:disabled),
+:root[data-theme="eclipse"] button.flex-1[class*="border-primary"]:not(.text-left):hover:not(:disabled) {
   filter: brightness(1.1);
   transform: translateY(-1px);
 }
 
-:root[data-theme="eclipse"] button[class*="border-input"]:not(.ec-picker-trigger):active:not(:disabled),
-:root[data-theme="eclipse"] button[class*="bg-secondary"]:not(.ec-picker-trigger):active:not(:disabled) {
+:root[data-theme="eclipse"] button[class*="border-input"]:not(.ec-picker-trigger):not([data-ec-seg-active]):active:not(:disabled),
+:root[data-theme="eclipse"] button[class*="bg-secondary"]:not(.ec-picker-trigger):not([data-ec-seg-active]):not(.text-left):active:not(:disabled),
+:root[data-theme="eclipse"] button[class*="border-primary"][class*="bg-primary/"]:not(.text-left):not([data-ec-seg-active]):active:not(:disabled) {
   transform: translateY(1px);
   box-shadow: var(--ec-recess);
 }
 
+:root[data-theme="eclipse"] button[role="checkbox"] {
+  background: var(--ec-field);
+  border: 1px solid var(--ec-border);
+  border-radius: 0.35rem;
+  box-shadow: var(--ec-recess);
+  transition:
+    background var(--ec-speed) var(--ec-ease),
+    border-color var(--ec-speed) var(--ec-ease),
+    box-shadow var(--ec-speed) var(--ec-ease);
+}
+
+:root[data-theme="eclipse"] button[role="checkbox"][data-state="checked"] {
+  background: var(--ec-accent);
+  border-color: var(--ec-accent);
+  color: var(--ec-fill);
+  box-shadow: 0 0 10px color-mix(in srgb, var(--ec-accent) 26%, transparent);
+}
+
 :root[data-theme="eclipse"] input:not([type="checkbox"]):not([type="radio"]):not([type="color"]):not([type="range"]):not([cmdk-input]):not([class*="bg-transparent"]:not([class*="border"])),
-:root[data-theme="eclipse"] textarea,
+:root[data-theme="eclipse"] textarea:not([class*="bg-transparent"]:not([class*="border"])),
 :root[data-theme="eclipse"] select {
   background: var(--ec-field);
   color: var(--ec-text);
@@ -609,7 +779,7 @@ a:hover .ec-mark {
 }
 
 :root[data-theme="eclipse"] input:not([type="checkbox"]):not([type="radio"]):not([type="color"]):not([type="range"]):not([cmdk-input]):not([class*="bg-transparent"]:not([class*="border"])):focus,
-:root[data-theme="eclipse"] textarea:focus,
+:root[data-theme="eclipse"] textarea:not([class*="bg-transparent"]:not([class*="border"])):focus,
 :root[data-theme="eclipse"] select:focus {
   border-color: var(--ec-accent);
   box-shadow:
@@ -1099,9 +1269,42 @@ a:hover .ec-mark {
   box-shadow: inset 0 1px 0 #ffffff1a, var(--ec-depth);
 }
 
+:root[data-theme="eclipse"] .rounded-3xl.border.bg-background\/95 {
+  background: var(--ec-pop) !important;
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  border-color: var(--ec-border);
+  box-shadow: inset 0 1px 0 #ffffff24, var(--ec-depth);
+}
+
+:root[data-theme="eclipse"] kbd {
+  background: var(--ec-raised);
+  color: var(--ec-soft);
+  border-color: var(--ec-line);
+  font-family: var(--ec-mono);
+}
+
+:root[data-theme="eclipse"] pre {
+  background: var(--ec-field);
+  border: 1px solid var(--ec-line);
+  border-radius: var(--ec-radius-sm);
+  box-shadow: var(--ec-recess);
+}
+
+:root[data-theme="eclipse"] blockquote {
+  border-left-color: var(--ec-accent);
+  color: var(--ec-soft);
+}
+
+:root[data-theme="eclipse"] hr {
+  border-color: var(--ec-line);
+}
+
 @media (prefers-reduced-motion: reduce) {
   :root[data-theme="eclipse"] .ec-theme-icon,
   :root[data-theme="eclipse"] .ec-option-check,
+  :root[data-theme="eclipse"] .ec-seg-glider,
+  :root[data-theme="eclipse"] .koka-mode-glider,
   :root[data-theme="eclipse"] .glass-popover,
   :root[data-theme="eclipse"] [role="dialog"],
   :root[data-theme="eclipse"] [data-radix-popper-content-wrapper] > [data-state] {
