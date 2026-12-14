@@ -11,6 +11,7 @@ import {
   setFontForce,
   shuffleTheme,
 } from "@/lib/theme-prefs";
+import { runEclipseRevealTransition } from "@/lib/eclipse-theme";
 import { cn } from "@/lib/utils";
 
 function Toggle({
@@ -21,7 +22,7 @@ function Toggle({
   caption,
 }: {
   on: boolean;
-  onClick: () => void;
+  onClick: (trigger?: HTMLElement) => void;
   icon: React.ReactNode;
   title: string;
   caption: string;
@@ -29,7 +30,7 @@ function Toggle({
   return (
     <button
       type="button"
-      onClick={onClick}
+      onClick={(e) => onClick(e.currentTarget)}
       aria-pressed={on}
       className={cn(
         "rounded-xl border p-3 text-left transition-all duration-150 active:scale-95",
@@ -74,19 +75,22 @@ export function ThemeShuffleControls() {
 
   const mode = settings.theme === "dark" ? "dark" : "light";
 
-  function shuffleNow(): boolean {
-    const next = shuffleTheme(settings, update);
-    if (next) toast.success(`Theme: ${next.label}`);
-    return next !== null;
+  function shuffleNow(trigger?: HTMLElement): boolean {
+    let picked: ReturnType<typeof shuffleTheme> = null;
+    runEclipseRevealTransition(() => {
+      picked = shuffleTheme(settings, update);
+    }, trigger);
+    if (picked) toast.success(`Theme: ${(picked as { label: string }).label}`);
+    return picked !== null;
   }
 
-  function toggleAuto() {
+  function toggleAuto(trigger?: HTMLElement) {
     const next = !auto;
     setAuto(next);
     setAutoShuffle(next);
     if (next) {
-      claimLaunchShuffle(); // the shuffle below counts as this session's
-      shuffleNow();
+      claimLaunchShuffle();
+      shuffleNow(trigger);
     } else {
       toast("Auto shuffle off");
     }
@@ -125,7 +129,7 @@ export function ThemeShuffleControls() {
           size="sm"
           variant="outline"
           className="shrink-0"
-          onClick={() => void shuffleNow()}
+          onClick={(e) => void shuffleNow(e.currentTarget)}
         >
           <Shuffle className="h-3.5 w-3.5" /> Shuffle now
         </Button>

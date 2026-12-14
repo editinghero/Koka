@@ -125,11 +125,30 @@ export type AiringNotificationItem = {
 
 export function NotificationsDropdown() {
   const [isOpen, setIsOpen] = useState(false);
+  const [mounted, setMounted] = useState(false);
   const { library, patch } = useLibrary();
   const [refreshing, setRefreshing] = useState(false);
   const [filterTab, setFilterTab] = useState<
     "ALL" | "URGENT" | "CURRENT" | "PLANNING"
   >("ALL");
+
+  useEffect(() => {
+    if (isOpen) {
+      setMounted(true);
+      return;
+    }
+    const timer = setTimeout(() => setMounted(false), 180);
+    return () => clearTimeout(timer);
+  }, [isOpen]);
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setIsOpen(false);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [isOpen]);
 
 
   // Read notification keys e.g. ["123:5", "456:12"]
@@ -388,17 +407,22 @@ export function NotificationsDropdown() {
         ) : null}
       </button>
 
-      {isOpen
+      {mounted
         ? createPortal(
           <>
-            {/* Backdrop overlay for closing */}
             <div
-              className="fixed inset-0 z-[125]"
+              className={cn(
+                "fixed inset-0 z-[125]",
+                !isOpen && "pointer-events-none",
+              )}
               onClick={() => setIsOpen(false)}
             />
 
-            {/* Portal popup — outside header so backdrop-filter:blur actually works */}
-            <div className="fixed inset-x-4 top-16 z-[130] mx-auto w-auto max-w-sm max-h-[80vh] overflow-y-auto sm:inset-auto sm:right-8 sm:top-14 sm:w-96 border border-border/80 glass-popover rounded-2xl shadow-2xl p-4 flex flex-col gap-3 animate-in fade-in zoom-in-95 duration-150">
+            <div
+              data-testid="notifications-popover"
+              data-state={isOpen ? "open" : "closed"}
+              className="koka-notif-popover fixed inset-x-4 top-16 z-[130] mx-auto w-auto max-w-sm max-h-[80vh] overflow-y-auto sm:inset-auto sm:right-8 sm:top-14 sm:w-96 border border-border/80 glass-popover rounded-2xl shadow-2xl p-4 flex flex-col gap-3"
+            >
             <div className="flex items-center justify-between pb-3 border-b border-border">
               <div className="flex items-center gap-2">
                 <Clock className="h-4 w-4 text-primary" />

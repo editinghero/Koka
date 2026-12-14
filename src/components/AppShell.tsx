@@ -34,6 +34,7 @@ import { CommunityPopup } from "@/components/CommunityPopup";
 import { GlobalSyncPopups } from "@/components/GlobalSyncPopups";
 import { GlobalSearch, SearchTrigger } from "@/components/GlobalSearch";
 import { KokaMark } from "@/components/KokaMark";
+import { ThemePopup } from "@/components/ThemePopup";
 import { applyThemeColor } from "@/lib/themes";
 import { applyActiveCustomTheme, useCustomThemes } from "@/lib/custom-theme";
 import {
@@ -82,7 +83,7 @@ const SECONDARY_NAV = NAV.filter(
   (item) => !BOTTOM_NAV.some((b) => b.to === item.to),
 );
 
-function ThemeToggle() {
+function ThemeToggle({ onLongPress }: { onLongPress: () => void }) {
   const { settings, update } = useSettings();
   const custom = useCustomThemes();
   const dark = settings.theme === "dark";
@@ -90,19 +91,94 @@ function ThemeToggle() {
     settings,
     Boolean(custom.active[settings.theme]),
   );
+  const [pressing, setPressing] = useState(false);
+  const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const triggeredRef = useRef(false);
+  const originRef = useRef<{ x: number; y: number } | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (timerRef.current) clearTimeout(timerRef.current);
+    };
+  }, []);
+
+  function clearPress() {
+    if (timerRef.current) {
+      clearTimeout(timerRef.current);
+      timerRef.current = null;
+    }
+    originRef.current = null;
+    setPressing(false);
+  }
+
+  function handlePointerDown(e: ReactPointerEvent<HTMLButtonElement>) {
+    if (e.pointerType === "mouse" && e.button !== 0) return;
+    triggeredRef.current = false;
+    originRef.current = { x: e.clientX, y: e.clientY };
+    setPressing(true);
+    if (timerRef.current) clearTimeout(timerRef.current);
+
+    const onEnd = () => {
+      clearPress();
+      if (triggeredRef.current) {
+        setTimeout(() => {
+          triggeredRef.current = false;
+        }, 60);
+      }
+    };
+    window.addEventListener("pointerup", onEnd, { once: true });
+    window.addEventListener("pointercancel", onEnd, { once: true });
+
+    timerRef.current = setTimeout(() => {
+      timerRef.current = null;
+      triggeredRef.current = true;
+      setPressing(false);
+      if (typeof navigator !== "undefined" && typeof navigator.vibrate === "function") {
+        try {
+          navigator.vibrate(12);
+        } catch {
+          void 0;
+        }
+      }
+      onLongPress();
+    }, LONG_PRESS_MS);
+  }
+
+  function handlePointerMove(e: ReactPointerEvent<HTMLButtonElement>) {
+    const origin = originRef.current;
+    if (!origin) return;
+    if (Math.hypot(e.clientX - origin.x, e.clientY - origin.y) > 12) {
+      clearPress();
+    }
+  }
+
+  function handleClick(e: React.MouseEvent<HTMLButtonElement>) {
+    if (triggeredRef.current) {
+      triggeredRef.current = false;
+      return;
+    }
+    const btn = e.currentTarget;
+    const next = dark ? "light" : "dark";
+    runEclipseRevealTransition(() => update({ theme: next }), btn);
+  }
 
   if (eclipseOn) {
     return (
       <button
         type="button"
         data-ec-theme-toggle=""
-        onClick={(e) => {
-          const btn = e.currentTarget;
-          const next = dark ? "light" : "dark";
-          runEclipseRevealTransition(() => update({ theme: next }), btn);
-        }}
+        data-testid="toolbar-theme-toggle"
+        data-pressing={pressing ? "true" : "false"}
+        onClick={handleClick}
+        onPointerDown={handlePointerDown}
+        onPointerMove={handlePointerMove}
+        onContextMenu={(e) => e.preventDefault()}
         aria-label="Toggle theme"
-        className="ec-theme-btn flex h-8 w-8 md:h-9 md:w-9 items-center justify-center rounded-full border border-border text-foreground transition-all duration-200 active:scale-95"
+        title="Click to switch theme · Hold for appearance"
+        className={cn(
+          "ec-theme-btn flex h-8 w-8 md:h-9 md:w-9 touch-none select-none items-center justify-center rounded-full border border-border text-foreground transition-all duration-200 active:scale-95",
+          pressing ? "scale-90 opacity-85" : "",
+        )}
       >
         <span key={dark ? "sun" : "moon"} className="ec-theme-icon inline-flex">
           {dark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
@@ -113,9 +189,19 @@ function ThemeToggle() {
 
   return (
     <button
-      onClick={() => update({ theme: dark ? "light" : "dark" })}
+      type="button"
+      data-testid="toolbar-theme-toggle"
+      data-pressing={pressing ? "true" : "false"}
+      onClick={handleClick}
+      onPointerDown={handlePointerDown}
+      onPointerMove={handlePointerMove}
+      onContextMenu={(e) => e.preventDefault()}
       aria-label="Toggle theme"
-      className="flex h-8 w-8 md:h-9 md:w-9 items-center justify-center rounded-full md:rounded-lg border border-border text-muted-foreground transition-all duration-200 hover:bg-secondary hover:text-foreground active:scale-95"
+      title="Click to switch theme · Hold for appearance"
+      className={cn(
+        "flex h-8 w-8 md:h-9 md:w-9 touch-none select-none items-center justify-center rounded-full md:rounded-lg border border-border text-muted-foreground transition-all duration-200 hover:bg-secondary hover:text-foreground active:scale-95",
+        pressing ? "scale-90 opacity-85" : "",
+      )}
     >
       {dark ? <Sun className="h-4 w-4" /> : <Moon className="h-4 w-4" />}
     </button>
@@ -227,6 +313,7 @@ export function AppShell({ children }: { children: ReactNode }) {
   const { openPopup } = useCommunityPopup();
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const [searchOpen, setSearchOpen] = useState(false);
+  const [themePopupOpen, setThemePopupOpen] = useState(false);
   const [sheetOpen, setSheetOpen] = useState(false);
   const [collapsed, setCollapsed] = useState(false);
   const [topBarCollapsed, setTopBarCollapsed] = useState(false);
@@ -369,8 +456,12 @@ export function AppShell({ children }: { children: ReactNode }) {
   }, [dark, preset]);
 
   useEffect(() => {
+    return mountEclipseEnhancements({ selects: true, segmented: false });
+  }, []);
+
+  useEffect(() => {
     if (!eclipseActive) return;
-    return mountEclipseEnhancements();
+    return mountEclipseEnhancements({ selects: false, segmented: true });
   }, [eclipseActive]);
 
   useEffect(() => {
@@ -552,7 +643,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                   </button>
                   <NotificationsDropdown />
                   <div className="hidden lg:block">
-                    <ThemeToggle />
+                    <ThemeToggle onLongPress={() => setThemePopupOpen(true)} />
                   </div>
                 </div>
               </div>
@@ -633,7 +724,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                     <SearchIcon className="h-4 w-4" />
                   </button>
                   <NotificationsDropdown />
-                  <ThemeToggle />
+                  <ThemeToggle onLongPress={() => setThemePopupOpen(true)} />
                 </div>
               </div>
             </header>
@@ -736,6 +827,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       ) : null}
 
       <GlobalSearch open={searchOpen} onOpenChange={setSearchOpen} />
+      <ThemePopup open={themePopupOpen} onOpenChange={setThemePopupOpen} />
       <CommunityPopup />
       <GlobalSyncPopups />
       <SplashScreen />

@@ -155,11 +155,16 @@ function isSegmentedTrack(el: HTMLElement): boolean {
   return buttons.some((b) => isActiveSegmentedButton(b));
 }
 
-export function mountEclipseEnhancements(): () => void {
+export function mountEclipseEnhancements(options?: {
+  selects?: boolean;
+  segmented?: boolean;
+}): () => void {
   if (typeof document === "undefined" || typeof window === "undefined") {
     return () => undefined;
   }
 
+  const enableSelects = options?.selects ?? true;
+  const enableSegmented = options?.segmented ?? true;
   const records = new Map<HTMLSelectElement, EnhancedSelectRecord>();
   const segRecords = new Map<HTMLElement, SegmentedTrackRecord>();
   let openRecord: EnhancedSelectRecord | null = null;
@@ -686,32 +691,36 @@ export function mountEclipseEnhancements(): () => void {
   }
 
   function scan(): void {
-    for (const [sel, rec] of Array.from(records.entries())) {
-      if (!sel.isConnected) {
-        rec.destroy();
-        records.delete(sel);
+    if (enableSelects) {
+      for (const [sel, rec] of Array.from(records.entries())) {
+        if (!sel.isConnected) {
+          rec.destroy();
+          records.delete(sel);
+        }
       }
-    }
-    const selects = document.querySelectorAll<HTMLSelectElement>("select");
-    selects.forEach((sel) => enhanceSelect(sel));
-
-    for (const [el, rec] of Array.from(segRecords.entries())) {
-      if (!el.isConnected || !isSegmentedTrack(el)) {
-        rec.destroy();
-        segRecords.delete(el);
-      } else {
-        rec.sync(false);
-      }
+      const selects = document.querySelectorAll<HTMLSelectElement>("select");
+      selects.forEach((sel) => enhanceSelect(sel));
     }
 
-    const candidates = document.querySelectorAll<HTMLElement>(
-      '[role="tablist"], [role="radiogroup"], div.border',
-    );
-    candidates.forEach((el) => {
-      if (!segRecords.has(el) && isSegmentedTrack(el)) {
-        enhanceSegmentedTrack(el);
+    if (enableSegmented) {
+      for (const [el, rec] of Array.from(segRecords.entries())) {
+        if (!el.isConnected || !isSegmentedTrack(el)) {
+          rec.destroy();
+          segRecords.delete(el);
+        } else {
+          rec.sync(false);
+        }
       }
-    });
+
+      const candidates = document.querySelectorAll<HTMLElement>(
+        '[role="tablist"], [role="radiogroup"], div.border',
+      );
+      candidates.forEach((el) => {
+        if (!segRecords.has(el) && isSegmentedTrack(el)) {
+          enhanceSegmentedTrack(el);
+        }
+      });
+    }
   }
 
   function hasRelevantNode(nodes: NodeList): boolean {
@@ -720,11 +729,10 @@ export function mountEclipseEnhancements(): () => void {
       if (!(node instanceof HTMLElement) || isEclipseManagedNode(node)) {
         continue;
       }
-      if (
-        node.tagName === "SELECT" ||
-        node.tagName === "BUTTON" ||
-        node.querySelector("select, button")
-      ) {
+      if (enableSelects && (node.tagName === "SELECT" || node.querySelector("select"))) {
+        return true;
+      }
+      if (enableSegmented && (node.tagName === "BUTTON" || node.querySelector("button"))) {
         return true;
       }
     }

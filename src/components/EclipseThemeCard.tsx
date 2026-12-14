@@ -21,6 +21,7 @@ export function EclipseThemeCard({
   return (
     <div
       data-testid="eclipse-theme-card"
+      data-theme-card="eclipse"
       data-active={active ? "true" : "false"}
       className={cn(
         "col-span-2 sm:col-span-3 grid grid-cols-2 sm:grid-cols-3 items-center gap-2 rounded-lg border p-2.5 transition-all duration-150",

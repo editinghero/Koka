@@ -6,10 +6,10 @@ import {
   EyeOff,
   Lock,
   LogOut,
-  Tag,
   Trash2,
 } from "lucide-react";
 import { PageHeader } from "@/components/AppShell";
+import { AppearanceControls } from "@/components/AppearanceControls";
 import { KokaMark } from "@/components/KokaMark";
 import {
   clearCache,
@@ -29,27 +29,19 @@ import {
   listGeminiModelsServer,
 } from "@/lib/data.functions";
 import { clearPin, hasPin, lockNow, setPin } from "@/lib/pin";
-import { GEMINI_MODELS, normalizeTags, type FontOption } from "@/lib/types";
-import { DARK_THEMES, LIGHT_THEMES, type ThemePreset } from "@/lib/themes";
-import { CustomThemeSection } from "@/components/CustomThemeSection";
-import { EclipseThemeCard } from "@/components/EclipseThemeCard";
-import { setActiveCustomTheme, useCustomThemes } from "@/lib/custom-theme";
-import {
-  buildEclipseActivationPatch,
-  buildRegularThemePatch,
-  isEclipseActive,
-  runEclipseRevealTransition,
-} from "@/lib/eclipse-theme";
-import { FONT_OPTIONS, loadFontAssets } from "@/lib/fonts";
+import { GEMINI_MODELS, normalizeTags } from "@/lib/types";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Switch } from "@/components/ui/switch";
 import { toast } from "sonner";
-import { cn } from "@/lib/utils";
-import { ThemeShuffleControls } from "@/components/ThemeShuffleControls";
 
 export const Route = createFileRoute("/settings")({
+  validateSearch: (search: Record<string, unknown>) => ({
+    section: typeof search["section"] === "string" ? search["section"] : undefined,
+    highlight:
+      typeof search["highlight"] === "string" ? search["highlight"] : undefined,
+  }),
   head: () => ({
     meta: [
       { title: "Settings — Koka Anime Dashboard" },
@@ -69,18 +61,44 @@ export const Route = createFileRoute("/settings")({
 });
 
 function SettingsPage() {
+  const { section, highlight } = Route.useSearch();
   const { settings, update } = useSettings();
-  const customThemes = useCustomThemes();
-  const eclipseActive = isEclipseActive(
-    settings,
-    Boolean(customThemes.active[settings.theme]),
-  );
   const { setLibrary } = useLibrary();
   const { setNotes } = useNotes();
   const [show, setShow] = useState(false);
   const [clearing, setClearing] = useState(false);
   const [liveModels, setLiveModels] = useState<string[]>([]);
   const [loadingModels, setLoadingModels] = useState(false);
+
+  useEffect(() => {
+    if (!section && !highlight) return;
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const raf = requestAnimationFrame(() => {
+      const target =
+        (highlight
+          ? document.querySelector<HTMLElement>(
+              `[data-theme-card="${CSS.escape(highlight)}"]`,
+            )
+          : null) ??
+        (section
+          ? document.querySelector<HTMLElement>(
+              `[data-settings-section="${CSS.escape(section)}"]`,
+            )
+          : null);
+      if (!target) return;
+      target.scrollIntoView({ behavior: "smooth", block: "center" });
+      target.classList.remove("koka-search-highlight");
+      void target.offsetWidth;
+      target.classList.add("koka-search-highlight");
+      timer = setTimeout(() => {
+        target.classList.remove("koka-search-highlight");
+      }, 1600);
+    });
+    return () => {
+      cancelAnimationFrame(raf);
+      if (timer) clearTimeout(timer);
+    };
+  }, [section, highlight]);
 
   useEffect(() => {
     if (settings.geminiKey) {
@@ -109,7 +127,41 @@ function SettingsPage() {
       />
 
       <div className="grid gap-4">
-        <section className="panel p-5">
+        <section
+          id="appearance"
+          data-settings-section="appearance"
+          className="panel p-5"
+        >
+          <h2 className="font-display text-sm font-semibold">Appearance</h2>
+          <p className="mt-1 text-xs text-muted-foreground">
+            Typography and palette presets. Light palettes follow the seasons; dark
+            palettes stay deep and calm.
+          </p>
+
+          <div
+            data-testid="topbar-logo-settings-hint"
+            className="mt-4 flex items-center gap-3 rounded-lg border border-border px-3 py-2.5"
+          >
+            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-border/80 glass-bottom-bar text-primary">
+              <KokaMark size={18} />
+            </span>
+            <div className="min-w-0">
+              <p className="text-sm font-medium">Top bar logo</p>
+              <p className="text-xs text-muted-foreground">
+                Tap the logo to collapse the top bar. Long-press it to switch its
+                position between center and left.
+              </p>
+            </div>
+          </div>
+
+          <AppearanceControls />
+        </section>
+
+        <section
+          id="gemini-ai"
+          data-settings-section="gemini-ai"
+          className="panel p-5"
+        >
           <h2 className="font-display text-sm font-semibold">Gemini AI</h2>
           <p className="mt-1 text-xs text-muted-foreground">
             AI features call Google Gemini directly from your browser with your
@@ -237,106 +289,15 @@ function SettingsPage() {
           </div>
         </section>
 
-        <section className="panel p-5">
-          <h2 className="font-display text-sm font-semibold">Appearance</h2>
-          <p className="mt-1 text-xs text-muted-foreground">
-            Typography and palette presets. Light palettes follow the seasons; dark
-            palettes stay deep and calm.
-          </p>
-
-          <div
-            data-testid="topbar-logo-settings-hint"
-            className="mt-4 flex items-center gap-3 rounded-lg border border-border px-3 py-2.5"
-          >
-            <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full border border-border/80 glass-bottom-bar text-primary">
-              <KokaMark size={18} />
-            </span>
-            <div className="min-w-0">
-              <p className="text-sm font-medium">Top bar logo</p>
-              <p className="text-xs text-muted-foreground">
-                Tap the logo to collapse the top bar. Long-press it to switch its
-                position between center and left.
-              </p>
-            </div>
-          </div>
-
-          <FontPicker
-            active={settings.font ?? "default"}
-            onPick={(font) => update({ font })}
-          />
-          <ThemeShuffleControls />
-
-          <div className="mt-6 border-t border-border pt-4">
-            <p className="mb-2 text-xs font-medium text-muted-foreground">Theme mode</p>
-            <div className="flex gap-2">
-              {(["light", "dark"] as const).map((t) => (
-                <button
-                  key={t}
-                  type="button"
-                  onClick={() => update({ theme: t })}
-                  className={cn(
-                    "flex-1 rounded-lg border p-3 text-sm capitalize transition-all duration-150 active:scale-95",
-                    settings.theme === t
-                      ? "border-primary text-primary font-medium"
-                      : "border-border text-muted-foreground hover:text-foreground",
-                  )}
-                >
-                  {t}
-                </button>
-              ))}
-            </div>
-
-            <div className="mt-4">
-              <p className="mb-2 text-xs font-medium text-muted-foreground">
-                Full overhaul
-              </p>
-              <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-                <EclipseThemeCard
-                  active={eclipseActive}
-                  mode={settings.theme}
-                  onActivate={() => {
-                    setActiveCustomTheme("dark", null);
-                    setActiveCustomTheme("light", null);
-                    update(buildEclipseActivationPatch(settings));
-                  }}
-                  onToggleMode={(next, trigger) => {
-                    runEclipseRevealTransition(() => {
-                      setActiveCustomTheme("dark", null);
-                      setActiveCustomTheme("light", null);
-                      update(buildEclipseActivationPatch(settings, next));
-                    }, trigger);
-                  }}
-                />
-              </div>
-            </div>
-
-            <ThemeGrid
-              title="Light palettes — seasonal"
-              themes={LIGHT_THEMES}
-              active={eclipseActive ? "" : settings.lightTheme}
-              onPick={(id) => {
-                setActiveCustomTheme("light", null);
-                update(buildRegularThemePatch("light", id, settings));
-              }}
-            />
-            <ThemeGrid
-              title="Dark palettes"
-              themes={DARK_THEMES}
-              active={eclipseActive ? "" : settings.darkTheme}
-              onPick={(id) => {
-                setActiveCustomTheme("dark", null);
-                update(buildRegularThemePatch("dark", id, settings));
-              }}
-            />
-            <CustomThemeSection />
-          </div>
-        </section>
-
         <AccountSection />
         <TagManagerSection />
         <PinSection />
 
-        <section className="panel p-5">
+        <section
+          id="data"
+          data-settings-section="data"
+          className="panel p-5"
+        >
           <h2 className="font-display text-sm font-semibold">Data</h2>
           <p className="mt-1 text-xs text-muted-foreground">
             Your library, notes, scores, dates and settings are stored securely
@@ -374,95 +335,6 @@ function SettingsPage() {
   );
 }
 
-function FontPicker({
-  active,
-  onPick,
-}: {
-  active: FontOption;
-  onPick: (font: FontOption) => void;
-}) {
-  // Load every option so each button previews its own typeface.
-  useEffect(() => {
-    FONT_OPTIONS.forEach((f) => loadFontAssets(f.id));
-  }, []);
-
-  return (
-    <div className="mt-4">
-      <p className="mb-2 text-xs font-medium text-muted-foreground">
-        Font family
-      </p>
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-        {FONT_OPTIONS.map((f) => (
-          <button
-            key={f.id}
-            type="button"
-            onClick={() => onPick(f.id)}
-            style={{ fontFamily: f.fontStack }}
-            className={cn(
-              "rounded-lg border p-3 text-left transition-all duration-150 active:scale-95",
-              active === f.id
-                ? "border-primary bg-primary/10 text-primary font-medium"
-                : "border-border hover:border-muted-foreground/40 text-foreground",
-            )}
-          >
-            <span className="block text-sm font-semibold">{f.label}</span>
-            <span className="mt-0.5 block text-[11px] text-muted-foreground">
-              {f.description}
-            </span>
-          </button>
-        ))}
-      </div>
-    </div>
-  );
-}
-
-function ThemeGrid({
-  title,
-  themes,
-  active,
-  onPick,
-}: {
-  title: string;
-  themes: ThemePreset[];
-  active: string;
-  onPick: (id: string) => void;
-}) {
-  return (
-    <div className="mt-4">
-      <p className="mb-2 text-xs font-medium text-muted-foreground">{title}</p>
-      <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-        {themes.map((t) => (
-          <button
-            key={t.id}
-            type="button"
-            onClick={() => onPick(t.id)}
-            className={cn(
-              "rounded-lg border p-2.5 text-left transition-all duration-150 active:scale-95",
-              active === t.id
-                ? "border-primary"
-                : "border-border hover:border-muted-foreground/40",
-            )}
-          >
-            <span className="flex gap-1">
-              {t.swatch.map((c) => (
-                <span
-                  key={c}
-                  className="h-4 w-4 rounded-full border border-black/10"
-                  style={{ backgroundColor: c }}
-                />
-              ))}
-            </span>
-            <span className="mt-2 block text-xs font-medium">{t.label}</span>
-            <span className="block text-[11px] text-muted-foreground">
-              {t.hint}
-            </span>
-          </button>
-        ))}
-      </div>
-    </div>
-  );
-}
-
 function AccountSection() {
   const { user, reload } = useSession();
   const [name, setName] = useState(user?.name ?? "");
@@ -476,7 +348,11 @@ function AccountSection() {
   }, [user?.name]);
 
   return (
-    <section className="panel p-5">
+    <section
+      id="account"
+      data-settings-section="account"
+      className="panel p-5"
+    >
       <h2 className="font-display text-sm font-semibold">Account</h2>
       <p className="mt-1 text-xs text-muted-foreground">
         Signed in as{" "}
@@ -593,7 +469,11 @@ function PinSection() {
   useEffect(() => setEnabled(hasPin()), []);
 
   return (
-    <section className="panel p-5">
+    <section
+      id="app-lock"
+      data-settings-section="app-lock"
+      className="panel p-5"
+    >
       <h2 className="font-display text-sm font-semibold">App lock</h2>
       <p className="mt-1 text-xs text-muted-foreground">
         Lock Koka on this device with a 4-digit PIN. The PIN stays on this
@@ -734,7 +614,11 @@ function TagManagerSection() {
   };
 
   return (
-    <section className="panel p-5">
+    <section
+      id="tags"
+      data-settings-section="tags"
+      className="panel p-5"
+    >
       <h2 className="font-display text-sm font-semibold">Tag Manager</h2>
       <p className="mt-1 text-xs text-muted-foreground">
         Manage all custom tags across your library and notes. Renaming or

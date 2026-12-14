@@ -156,6 +156,9 @@ a:hover .ec-mark {
   --ec-reveal-time: 680ms;
   --radius: 1.25rem;
   --btn-radius: 100rem;
+}
+
+:root[data-theme="eclipse"]:not([data-font-force="true"]) {
   --font-display: "EC Inter", system-ui, sans-serif;
   --font-sans: "EC Inter", system-ui, sans-serif;
 }
@@ -334,10 +337,19 @@ a:hover .ec-mark {
   text-rendering: optimizeLegibility;
 }
 
+:root[data-theme="eclipse"]:not([data-font-force="true"]) body {
+  font-family: "EC Inter", system-ui, sans-serif;
+  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+}
+
 :root[data-theme="eclipse"] :is(h1, h2, h3, h4) {
   font-family: var(--font-display);
   font-weight: 560;
   letter-spacing: -0.04em;
+}
+
+:root[data-theme="eclipse"]:not([data-font-force="true"]) :is(h1, h2, h3, h4) {
+  font-family: "EC Inter", system-ui, sans-serif;
 }
 
 :root[data-theme="eclipse"] ::selection {
@@ -1180,6 +1192,11 @@ a:hover .ec-mark {
   transform: none;
   will-change: opacity, transform, backdrop-filter;
   animation: ec-popover-in 220ms var(--ec-ease) both !important;
+}
+
+:root[data-theme="eclipse"] .glass-popover[data-state="closed"] {
+  animation: ec-popover-out 160ms ease-out forwards !important;
+  pointer-events: none;
 }
 
 :root[data-theme="eclipse"] [data-radix-popper-content-wrapper] > [data-state="open"] {

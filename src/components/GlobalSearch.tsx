@@ -11,6 +11,8 @@ import {
   CommandList,
 } from "@/components/ui/command";
 import { searchAnime } from "@/lib/anilist";
+import { useCustomThemes } from "@/lib/custom-theme";
+import { filterSearchSections } from "@/lib/search-index";
 import { useLibrary, useMediaMode, useNotes } from "@/lib/store";
 import { statusLabel } from "@/lib/types";
 
@@ -47,6 +49,7 @@ export function GlobalSearch({
   const { mode } = useMediaMode();
   const { library } = useLibrary();
   const { notes } = useNotes();
+  const customThemes = useCustomThemes();
 
   const q = query.toLowerCase().trim();
   const cleanQ = q.replace(/^#/, "").trim();
@@ -85,6 +88,11 @@ export function GlobalSearch({
     [notes, cleanQ],
   );
 
+  const sectionHits = useMemo(
+    () => filterSearchSections(cleanQ, customThemes.themes, 10),
+    [cleanQ, customThemes.themes],
+  );
+
   const pageHits = useMemo(
     () =>
       PAGES.filter((p) => !cleanQ || p.label.toLowerCase().includes(cleanQ)),
@@ -100,16 +108,20 @@ export function GlobalSearch({
 
   const libraryIds = new Set(library.map((e) => e.media.id));
 
-  function go(to: string, params?: Record<string, string>) {
+  function go(
+    to: string,
+    params?: Record<string, string>,
+    search?: Record<string, string | undefined>,
+  ) {
     onOpenChange(false);
     setQuery("");
-    void navigate({ to, params } as never);
+    void navigate({ to, params, search } as never);
   }
 
   return (
     <CommandDialog open={open} onOpenChange={onOpenChange}>
       <CommandInput
-        placeholder={`Search ${mode === "MANGA" ? "manga" : "anime"}, tags (#ecchi), custom lists or notes…`}
+        placeholder={`Search ${mode === "MANGA" ? "manga" : "anime"}, notes, settings or themes…`}
         value={query}
         onValueChange={setQuery}
       />
@@ -117,6 +129,45 @@ export function GlobalSearch({
         <CommandEmpty>
           {isFetching ? "Searching…" : "Nothing found."}
         </CommandEmpty>
+
+        {sectionHits.length ? (
+          <CommandGroup heading="Sections & themes">
+            {sectionHits.map((hit) => (
+              <CommandItem
+                key={hit.id}
+                value={`${hit.title} ${hit.keywords} ${hit.id}`}
+                onSelect={() =>
+                  go(
+                    hit.to,
+                    undefined,
+                    hit.section || hit.highlight
+                      ? {
+                          section: hit.section,
+                          highlight: hit.highlight,
+                        }
+                      : undefined,
+                  )
+                }
+              >
+                {hit.swatch ? (
+                  <span className="flex shrink-0 gap-0.5" aria-hidden="true">
+                    {hit.swatch.map((c) => (
+                      <span
+                        key={c}
+                        className="h-2.5 w-2.5 rounded-full border border-black/15"
+                        style={{ backgroundColor: c }}
+                      />
+                    ))}
+                  </span>
+                ) : null}
+                <span className="truncate">{hit.title}</span>
+                <span className="ml-auto shrink-0 text-[11px] text-muted-foreground">
+                  {hit.badge}
+                </span>
+              </CommandItem>
+            ))}
+          </CommandGroup>
+        ) : null}
 
         {inLibrary.length ? (
           <CommandGroup

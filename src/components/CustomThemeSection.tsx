@@ -42,6 +42,7 @@ import {
   type Derived,
   type ThemeMode,
 } from "@/lib/custom-theme";
+import { runEclipseRevealTransition } from "@/lib/eclipse-theme";
 import { cn } from "@/lib/utils";
 
 /* ------------------------------------------------------------ small bits */
@@ -403,9 +404,11 @@ export function CustomThemeSection() {
   const [importing, setImporting] = useState(false);
   const [importText, setImportText] = useState("");
 
-  function useTheme(t: CustomTheme) {
-    setActiveCustomTheme(t.mode, t.id);
-    update({ theme: t.mode });
+  function useTheme(t: CustomTheme, trigger?: HTMLElement) {
+    runEclipseRevealTransition(() => {
+      setActiveCustomTheme(t.mode, t.id);
+      update({ theme: t.mode });
+    }, trigger);
   }
 
   function save(t: CustomTheme) {
@@ -494,6 +497,7 @@ export function CustomThemeSection() {
             return (
               <div
                 key={t.id}
+                data-theme-card={`custom:${t.id}`}
                 className={cn(
                   "rounded-xl border p-3 transition-all",
                   isActive ? "border-primary bg-primary/5" : "border-border",
@@ -501,7 +505,7 @@ export function CustomThemeSection() {
               >
                 <button
                   type="button"
-                  onClick={() => useTheme(t)}
+                  onClick={(e) => useTheme(t, e.currentTarget)}
                   className="flex w-full items-center gap-3 text-left active:scale-[0.99]"
                 >
                   <span className="flex gap-1">

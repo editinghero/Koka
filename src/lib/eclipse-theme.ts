@@ -1,3 +1,4 @@
+import { flushSync } from "react-dom";
 import type { Settings } from "./types";
 
 export const ECLIPSE_THEME_ID = "eclipse";
@@ -203,7 +204,13 @@ export function runEclipseRevealTransition(
   prev?.removeAttribute("data-ec-origin");
   trigger?.setAttribute("data-ec-origin", "");
   const current = doc.startViewTransition(() => {
-    commit();
+    try {
+      flushSync(() => {
+        commit();
+      });
+    } catch {
+      commit();
+    }
   });
   activeTransition = current;
   current.ready.catch(() => undefined);
