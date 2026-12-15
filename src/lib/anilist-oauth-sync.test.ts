@@ -199,10 +199,10 @@ test("buildAniListSyncPlan tracks note diffs and flags shortened notes", () => {
   assert.equal(plan.items[0]?.noteDiff?.removedCount, 2);
 });
 
-test("buildAniListSyncPlan ignores phantom diffs for repeat null vs 0, unpadded dates, score 0 vs null, and completed manga progress 0", () => {
-  const localEntries: LibraryEntry[] = [
+test("buildAniListSyncPlan ignores phantom diffs for repeat null vs 0, unpadded dates, score 0 vs null, and respects completed progress 0", () => {
+  const localZero: LibraryEntry[] = [
     makeEntry({
-      media: { id: 49007, type: "MANGA", title: "B Gata H Kei", chapters: null, episodes: null },
+      media: { id: 49007, type: "MANGA", title: "B Gata H Kei", chapters: 315, episodes: null },
       status: "COMPLETED",
       progress: 0,
       score: 0,
@@ -211,7 +211,33 @@ test("buildAniListSyncPlan ignores phantom diffs for repeat null vs 0, unpadded 
       completedAt: null,
     }),
   ];
-  const remoteEntries: AniListRemoteEntry[] = [
+  const remoteZero: AniListRemoteEntry[] = [
+    {
+      listEntryId: 888,
+      entry: makeEntry({
+        media: { id: 49007, type: "MANGA", title: "B Gata H Kei", chapters: 315, episodes: null },
+        status: "COMPLETED",
+        progress: 0,
+        score: null,
+        repeat: 0,
+        startedAt: "2024-05-01",
+        completedAt: null,
+      }),
+    },
+  ];
+  const matchingPushPlan = buildAniListSyncPlan({
+    localEntries: localZero,
+    localNotes: [],
+    remoteEntries: remoteZero,
+    direction: "push",
+    scope: "ALL",
+    targetUsername: "kokaneko",
+    viewer: { ...viewer, scoreFormat: "POINT_10_DECIMAL" },
+  });
+  assert.equal(matchingPushPlan.items.length, 0);
+  assert.equal(matchingPushPlan.summary.unchangedCount, 1);
+
+  const remoteFull: AniListRemoteEntry[] = [
     {
       listEntryId: 888,
       entry: makeEntry({
@@ -225,33 +251,35 @@ test("buildAniListSyncPlan ignores phantom diffs for repeat null vs 0, unpadded 
       }),
     },
   ];
-  const pushPlan = buildAniListSyncPlan({
-    localEntries,
+  const pushZeroPlan = buildAniListSyncPlan({
+    localEntries: localZero,
     localNotes: [],
-    remoteEntries,
+    remoteEntries: remoteFull,
     direction: "push",
     scope: "ALL",
     targetUsername: "kokaneko",
     viewer: { ...viewer, scoreFormat: "POINT_10_DECIMAL" },
   });
-  assert.equal(pushPlan.items.length, 0);
-  assert.equal(pushPlan.summary.unchangedCount, 1);
+  assert.equal(pushZeroPlan.items.length, 1);
+  assert.equal(pushZeroPlan.items[0]?.fieldChanges[0]?.field, "progress");
+  assert.equal(pushZeroPlan.items[0]?.fieldChanges[0]?.oldVal, 315);
+  assert.equal(pushZeroPlan.items[0]?.fieldChanges[0]?.newVal, 0);
 
-  const pullPlan = buildAniListSyncPlan({
-    localEntries,
+  const pullFullPlan = buildAniListSyncPlan({
+    localEntries: localZero,
     localNotes: [],
-    remoteEntries,
+    remoteEntries: remoteFull,
     direction: "pull",
     scope: "ALL",
     targetUsername: "kokaneko",
     viewer: { ...viewer, scoreFormat: "POINT_10_DECIMAL" },
   });
-  assert.equal(pullPlan.items.length, 1);
-  assert.equal(pullPlan.items[0]?.fieldChanges[0]?.field, "progress");
-  assert.equal(pullPlan.items[0]?.fieldChanges[0]?.newVal, 315);
+  assert.equal(pullFullPlan.items.length, 1);
+  assert.equal(pullFullPlan.items[0]?.fieldChanges[0]?.field, "progress");
+  assert.equal(pullFullPlan.items[0]?.fieldChanges[0]?.newVal, 315);
 });
 
-test("buildSaveMediaListVariables explicitly clears notes and dates and normalizes repeat and completed progress", () => {
+test("buildSaveMediaListVariables explicitly clears notes and dates and keeps completed progress 0", () => {
   const entry = makeEntry({
     media: { id: 45035, type: "MANGA", title: "Isuca", chapters: null, episodes: null },
     status: "COMPLETED",
@@ -271,7 +299,7 @@ test("buildSaveMediaListVariables explicitly clears notes and dates and normaliz
     clearEmptyCompletedAt: true,
   });
 
-  assert.equal(vars["progress"], 66);
+  assert.equal(vars["progress"], 0);
   assert.equal(vars["scoreRaw"], 0);
   assert.equal(vars["repeat"], 0);
   assert.equal(vars["notes"], "");

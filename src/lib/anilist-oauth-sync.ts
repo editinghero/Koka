@@ -350,22 +350,9 @@ export function validateEntryForAniList(
   return issues;
 }
 
-function resolveKnownTotal(
-  source: LibraryEntry,
-  target?: LibraryEntry,
-): number | null {
-  const isManga =
-    source.media.type === "MANGA" || target?.media.type === "MANGA";
-  const total = isManga
-    ? (source.media.chapters ?? target?.media.chapters ?? null)
-    : (source.media.episodes ?? target?.media.episodes ?? null);
-  return total && total > 0 ? total : null;
-}
-
 function compareEntries(
   source: LibraryEntry,
   target: LibraryEntry,
-  options?: { forAniListTarget?: boolean },
 ): FieldDiff[] {
   const diffs: FieldDiff[] = [];
   const srcStatus = effectiveAniListStatus(source);
@@ -380,20 +367,15 @@ function compareEntries(
     });
   }
 
-  const knownTotal = resolveKnownTotal(source, target);
   const rawSrcProgress = Math.max(0, Math.floor(source.progress ?? 0));
   const rawTgtProgress = Math.max(0, Math.floor(target.progress ?? 0));
-  const srcProgress =
-    options?.forAniListTarget && srcStatus === "COMPLETED" && knownTotal
-      ? knownTotal
-      : rawSrcProgress;
 
-  if (rawTgtProgress !== srcProgress) {
+  if (rawTgtProgress !== rawSrcProgress) {
     diffs.push({
       field: "progress",
       label: "Progress",
       oldVal: rawTgtProgress,
-      newVal: srcProgress,
+      newVal: rawSrcProgress,
     });
   }
   const oldScore = normalizeComparableScore(target.score);
@@ -531,9 +513,7 @@ export function buildAniListSyncPlan(input: {
           defaultIncluded: !hasBlockingError,
         });
       } else if (local && remote) {
-        const fieldChanges = compareEntries(local, remote.entry, {
-          forAniListTarget: true,
-        });
+        const fieldChanges = compareEntries(local, remote.entry);
         const oldBody = normalizeNoteText(remoteNote?.body);
         const newBody = normalizeNoteText(localNote?.body);
         const noteDiff =
@@ -746,7 +726,7 @@ export function buildAniListSyncPlan(input: {
         : "anilist_to_koka";
       const fieldChanges =
         chosenDir === "koka_to_anilist"
-          ? compareEntries(local, remote.entry, { forAniListTarget: true })
+          ? compareEntries(local, remote.entry)
           : compareEntries(remote.entry, local);
       const oldBody =
         chosenDir === "koka_to_anilist"
@@ -840,9 +820,7 @@ export function flipPlanItemDirection(
         : "koka_to_anilist";
     const fieldChanges =
       nextDir === "koka_to_anilist"
-        ? compareEntries(item.localEntry, item.remoteEntry, {
-            forAniListTarget: true,
-          })
+        ? compareEntries(item.localEntry, item.remoteEntry)
         : compareEntries(item.remoteEntry, item.localEntry);
     const oldBody =
       nextDir === "koka_to_anilist"
@@ -1035,9 +1013,6 @@ export function buildSaveMediaListVariables(
     null;
 
   let progress = Math.max(0, Math.floor(entry.progress ?? 0));
-  if (status === "COMPLETED" && maxKnown && maxKnown > 0) {
-    progress = maxKnown;
-  }
   if (options.autoClampLimits) {
     if (maxKnown && maxKnown > 0 && progress > maxKnown) {
       progress = maxKnown;
