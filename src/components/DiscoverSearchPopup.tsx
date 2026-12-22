@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import {
+  Bookmark,
   Building2,
   Check,
   ChevronDown,
@@ -41,6 +42,7 @@ import {
   QUICK_DISCOVER_TAGS,
   countActiveDiscoverFilters,
   createDefaultDiscoverFilters,
+  searchLibraryEntries,
   type AdultMode,
   type AdvancedDiscoverFilters,
   type StudioOption,
@@ -58,16 +60,25 @@ function useDebouncedValue(value: string, ms = 300) {
   return debounced;
 }
 
+export type SearchPopupScope = "discover" | "library";
+
 export function DiscoverSearchPopup({
   open,
   onOpenChange,
   mode,
+  initialScope = "discover",
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   mode: MediaType;
+  initialScope?: SearchPopupScope;
 }) {
-  const { library, upsert } = useLibrary();
+  const { library, upsert } = useLibrary(mode);
+  const [scope, setScope] = useState<SearchPopupScope>(initialScope);
+  const wasOpenRef = useRef(false);
+  const scopeRef = useRef<SearchPopupScope>(initialScope);
+  const isMyList = scope === "library";
+  scopeRef.current = scope;
   const [filters, setFilters] = useState<AdvancedDiscoverFilters>(() =>
     createDefaultDiscoverFilters(mode),
   );
@@ -97,12 +108,16 @@ export function DiscoverSearchPopup({
     [currentYear],
   );
 
+  const filtersRef = useRef(filters);
+  filtersRef.current = filters;
+
   useEffect(() => {
+    const nextFilters = createDefaultDiscoverFilters(mode);
     setFilters((prev) => {
       if (prev.type === mode) return prev;
-      return createDefaultDiscoverFilters(mode);
+      return nextFilters;
     });
-    setSubmitted(null);
+    setSubmitted(scopeRef.current === "library" ? nextFilters : null);
     setResults([]);
     setTotalCount(null);
     setHasNextPage(false);
@@ -110,6 +125,28 @@ export function DiscoverSearchPopup({
     setStudioQuery("");
     setTagQuery("");
   }, [mode]);
+
+  useEffect(() => {
+    if (open && !wasOpenRef.current) {
+      setScope(initialScope);
+      if (initialScope === "library") {
+        setSubmitted({ ...filtersRef.current });
+        setErrorMsg(null);
+        setResults([]);
+        setHasNextPage(false);
+        setTotalCount(null);
+        setLoading(false);
+        setLoadingMore(false);
+      } else if (scopeRef.current === "library") {
+        setSubmitted(null);
+        setResults([]);
+        setTotalCount(null);
+        setHasNextPage(false);
+        setErrorMsg(null);
+      }
+    }
+    wasOpenRef.current = open;
+  }, [open, initialScope]);
 
   useEffect(() => {
     if (!studioOpen) return;
@@ -127,20 +164,75 @@ export function DiscoverSearchPopup({
   const { data: tagCollection = [] } = useQuery({
     queryKey: ["anilist-tags-collection"],
     queryFn: fetchAniListTags,
-    enabled: open,
+    enabled: open && !isMyList,
     staleTime: 1000 * 60 * 60 * 24,
   });
 
-  const { data: studioOptions = [], isFetching: studioFetching } = useQuery({
+  const { data: remoteStudioOptions = [], isFetching: remoteStudioFetching } = useQuery({
     queryKey: ["anilist-studios", debouncedStudio],
     queryFn: () => searchAniListStudios(debouncedStudio),
-    enabled: open && !isManga && (studioOpen || debouncedStudio.trim().length > 0),
+    enabled:
+      open &&
+      !isMyList &&
+      !isManga &&
+      (studioOpen || debouncedStudio.trim().length > 0),
     staleTime: 1000 * 60 * 10,
   });
+
+  const libraryTags = useMemo(() => {
+    const set = new Set<string>();
+    for (const entry of library) {
+      for (const t of entry.tags ?? []) {
+        const clean = t.trim();
+        if (clean) set.add(clean);
+      }
+      for (const t of entry.media.tags ?? []) {
+        const clean = t.trim();
+        if (clean) set.add(clean);
+      }
+    }
+    return Array.from(set).sort((a, b) => a.localeCompare(b));
+  }, [library]);
+
+  const libraryStudioOptions = useMemo<StudioOption[]>(() => {
+    const q = studioQuery.trim().toLowerCase();
+    const map = new Map<string, StudioOption>();
+    let id = 1;
+    for (const entry of library) {
+      const names = [
+        ...(entry.media.studios ?? []),
+        ...(entry.media.allStudios?.map((st) => st.name) ?? []),
+      ];
+      for (const raw of names) {
+        const name = raw.trim();
+        if (!name) continue;
+        const key = name.toLowerCase();
+        if (map.has(key)) continue;
+        if (q && !key.includes(q)) continue;
+        map.set(key, { id: id++, name });
+      }
+    }
+    return Array.from(map.values())
+      .sort((a, b) => a.name.localeCompare(b.name))
+      .slice(0, 24);
+  }, [library, studioQuery]);
+
+  const studioOptions = isMyList ? libraryStudioOptions : remoteStudioOptions;
+  const studioFetching = isMyList ? false : remoteStudioFetching;
 
   const visibleTags = useMemo(() => {
     const q = tagQuery.trim().toLowerCase();
     const allowAdult = filters.adultMode !== "HIDE";
+    if (isMyList) {
+      if (!q) {
+        return libraryTags.length > 0
+          ? libraryTags.slice(0, 24)
+          : [...QUICK_DISCOVER_TAGS];
+      }
+      const matches = libraryTags.filter((t) => t.toLowerCase().includes(q));
+      if (matches.length > 0) return matches.slice(0, 18);
+      return QUICK_DISCOVER_TAGS.filter((t) => t.toLowerCase().includes(q));
+    }
     if (!q) {
       return [...QUICK_DISCOVER_TAGS];
     }
@@ -151,7 +243,7 @@ export function DiscoverSearchPopup({
         .map((t) => t.name);
     }
     return QUICK_DISCOVER_TAGS.filter((t) => t.toLowerCase().includes(q));
-  }, [tagQuery, tagCollection, filters.adultMode]);
+  }, [tagQuery, tagCollection, filters.adultMode, isMyList, libraryTags]);
 
   const sortOptions = useMemo(() => {
     const base = ADVANCED_SORTS.filter(
@@ -172,6 +264,10 @@ export function DiscoverSearchPopup({
     () => new Set(library.map((e) => e.media.id)),
     [library],
   );
+  const libraryResults = useMemo(() => {
+    if (!isMyList || !submitted) return [];
+    return searchLibraryEntries(library, submitted);
+  }, [isMyList, submitted, library]);
 
   async function executeSearch(
     targetFilters: AdvancedDiscoverFilters,
@@ -210,14 +306,48 @@ export function DiscoverSearchPopup({
     }
   }
 
-  function runSearch(override?: AdvancedDiscoverFilters) {
+  function runSearch(
+    override?: AdvancedDiscoverFilters,
+    overrideScope?: SearchPopupScope,
+  ) {
+    const targetScope = overrideScope ?? scope;
     const snapshot = override ? { ...override } : { ...filters };
     setSubmitted(snapshot);
     setSearchRunId((n) => n + 1);
-    void executeSearch(snapshot, 1, false);
+    if (targetScope === "library") {
+      reqSeqRef.current += 1;
+      setLoading(false);
+      setLoadingMore(false);
+      setErrorMsg(null);
+      setHasNextPage(false);
+      setTotalCount(null);
+    } else {
+      void executeSearch(snapshot, 1, false);
+    }
     setTimeout(() => {
       resultsTopRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
     }, 60);
+  }
+
+  function toggleScope() {
+    const nextScope: SearchPopupScope = isMyList ? "discover" : "library";
+    reqSeqRef.current += 1;
+    setLoading(false);
+    setLoadingMore(false);
+    setErrorMsg(null);
+    setScope(nextScope);
+    if (nextScope === "library") {
+      setResults([]);
+      setHasNextPage(false);
+      setTotalCount(null);
+      setSubmitted({ ...filters });
+      setSearchRunId((n) => n + 1);
+    } else {
+      setSubmitted(null);
+      setResults([]);
+      setTotalCount(null);
+      setHasNextPage(false);
+    }
   }
 
   function toggleGenre(g: string) {
@@ -250,7 +380,7 @@ export function DiscoverSearchPopup({
     setTagQuery("");
     setStudioQuery("");
     setStudioOpen(false);
-    setSubmitted(null);
+    setSubmitted(isMyList ? fresh : null);
     setResults([]);
     setTotalCount(null);
     setHasNextPage(false);
@@ -276,7 +406,9 @@ export function DiscoverSearchPopup({
         <div className="shrink-0 border-b border-border/80 px-4 pt-4 pb-3 sm:px-5 sm:pt-5">
           <DialogHeader className="pr-8 text-left">
             <DialogTitle className="font-display text-base font-semibold">
-              Search {isManga ? "Manga" : "Anime"}
+              {isMyList
+                ? `Search My ${isManga ? "Manga" : "Anime"} List`
+                : `Search ${isManga ? "Manga" : "Anime"}`}
             </DialogTitle>
             <DialogDescription className="sr-only">
               Filter by genres, tags, year, season, studio, format, status and sort order.
@@ -299,7 +431,11 @@ export function DiscoverSearchPopup({
                 onChange={(e) =>
                   setFilters((prev) => ({ ...prev, search: e.target.value }))
                 }
-                placeholder="Search title (optional)…"
+                placeholder={
+                  isMyList
+                    ? "Search your library (title, tag, genre…)…"
+                    : "Search title (optional)…"
+                }
                 className="h-9 w-full rounded-lg border border-border bg-surface pr-8 pl-9 text-sm text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none"
               />
               {filters.search ? (
@@ -352,7 +488,9 @@ export function DiscoverSearchPopup({
               )}
             </Button>
 
-            {activeFilterCount > 0 || filters.search.trim() || submitted ? (
+            {activeFilterCount > 0 ||
+            filters.search.trim() ||
+            (!isMyList && submitted) ? (
               <Button
                 type="button"
                 size="sm"
@@ -364,6 +502,19 @@ export function DiscoverSearchPopup({
                 Reset
               </Button>
             ) : null}
+
+            <Button
+              type="button"
+              size="sm"
+              variant={isMyList ? "default" : "outline"}
+              data-testid="discover-mylist-toggle"
+              aria-pressed={isMyList}
+              onClick={toggleScope}
+              className="h-9 gap-1.5"
+            >
+              <Bookmark className="h-3.5 w-3.5" />
+              <span>My List</span>
+            </Button>
           </form>
         </div>
 
@@ -730,7 +881,11 @@ export function DiscoverSearchPopup({
                     data-testid="discover-tag-input"
                     value={tagQuery}
                     onChange={(e) => setTagQuery(e.target.value)}
-                    placeholder="Filter AniList tags (Isekai, Seinen, Time Manipulation…)"
+                    placeholder={
+                      isMyList
+                        ? "Filter library or AniList tags…"
+                        : "Filter AniList tags (Isekai, Seinen, Time Manipulation…)"
+                    }
                     className="h-8 w-full rounded-lg border border-border bg-surface pr-7 pl-8 text-xs text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none"
                   />
                   {tagQuery ? (
@@ -770,13 +925,18 @@ export function DiscoverSearchPopup({
                 <span>
                   {loading
                     ? "Searching…"
-                    : results.length > 0
-                      ? totalCount && totalCount > results.length
-                        ? `Showing ${results.length} of ${totalCount.toLocaleString()} results`
-                        : `${results.length} result${results.length === 1 ? "" : "s"}`
-                      : "No matching titles found."}
+                    : isMyList
+                      ? libraryResults.length > 0
+                        ? `${libraryResults.length} in your list`
+                        : "No matching titles in your library."
+                      : results.length > 0
+                        ? totalCount && totalCount > results.length
+                          ? `Showing ${results.length} of ${totalCount.toLocaleString()} results`
+                          : `${results.length} result${results.length === 1 ? "" : "s"}`
+                        : "No matching titles found."}
                 </span>
-                {filtersExpanded && results.length > 0 ? (
+                {filtersExpanded &&
+                (isMyList ? libraryResults.length > 0 : results.length > 0) ? (
                   <button
                     type="button"
                     onClick={() => setFiltersExpanded(false)}
@@ -806,6 +966,27 @@ export function DiscoverSearchPopup({
                   </div>
                 ))}
               </div>
+            ) : isMyList ? (
+              libraryResults.length > 0 ? (
+                <div
+                  key={searchRunId}
+                  className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4"
+                  onClickCapture={(e) => {
+                    const target = e.target as HTMLElement | null;
+                    if (target?.closest("a[href]")) {
+                      onOpenChange(false);
+                    }
+                  }}
+                >
+                  {libraryResults.map((entry) => (
+                    <AnimeCard
+                      key={entry.media.id}
+                      media={entry.media}
+                      entry={entry}
+                    />
+                  ))}
+                </div>
+              ) : null
             ) : results.length > 0 ? (
               <>
                 <div

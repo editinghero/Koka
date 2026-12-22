@@ -14,6 +14,10 @@ import {
 } from "lucide-react";
 import { fetchNextAiringEpisodes } from "@/lib/anilist";
 import {
+  AIRED_EVENT,
+  collectAiredEntries,
+  formatAiredAgo,
+  getAiredRecords,
   notificationPermission,
   showAppNotification,
 } from "@/lib/airing-notify";
@@ -128,9 +132,20 @@ export function NotificationsDropdown() {
   const [mounted, setMounted] = useState(false);
   const { library, patch } = useLibrary();
   const [refreshing, setRefreshing] = useState(false);
+  const [nowSec, setNowSec] = useState(() => Math.floor(Date.now() / 1000));
   const [filterTab, setFilterTab] = useState<
     "ALL" | "URGENT" | "CURRENT" | "PLANNING"
   >("ALL");
+
+  useEffect(() => {
+    const bump = () => setNowSec(Math.floor(Date.now() / 1000));
+    window.addEventListener(AIRED_EVENT, bump);
+    const timer = setInterval(bump, 60_000);
+    return () => {
+      window.removeEventListener(AIRED_EVENT, bump);
+      clearInterval(timer);
+    };
+  }, []);
 
   useEffect(() => {
     if (isOpen) {
@@ -266,40 +281,27 @@ export function NotificationsDropdown() {
     }
   }, [isOpen, refreshSchedules]);
 
-  // Compute upcoming airing items from user's library (only items airing within 14 days)
   const airingItems: AiringNotificationItem[] = useMemo(() => {
-    const items: AiringNotificationItem[] = [];
-    const nowSec = Math.floor(Date.now() / 1000);
-    const fourteenDaysSec = 14 * 86400;
-
-    library.forEach((entry) => {
-      const nextEp = entry.media.nextEpisode;
-      if (nextEp?.airingAt) {
-        const diffSec = nextEp.airingAt - nowSec;
-        const ep = nextEp.episode;
-        const key = `${entry.media.id}:${ep}`;
-        if (dismissedKeys.has(key)) return;
-        // Include only if episode is airing within 14 days (or already past/airing today)
-        if (diffSec <= fourteenDaysSec) {
-          const { timeStr, countdownStr, isWithin3Hours, isPast } =
-            formatAiringTime(nextEp.airingAt);
-          items.push({
-            id: entry.media.id,
-            key,
-            entry,
-            episode: ep,
-            airingAt: nextEp.airingAt,
-            timeStr,
-            countdownStr,
-            isWithin3Hours,
-            isPast,
-          });
-        }
-      }
-    });
-
-    return items.sort((a, b) => a.airingAt - b.airingAt);
-  }, [library, dismissedKeys]);
+    return collectAiredEntries(library, getAiredRecords(nowSec), nowSec)
+      .filter((item) => !dismissedKeys.has(item.key))
+      .map((item) => {
+        const { timeStr, statusStr, isJustAired } = formatAiredAgo(
+          item.airingAt,
+          nowSec,
+        );
+        return {
+          id: item.id,
+          key: item.key,
+          entry: item.entry,
+          episode: item.episode,
+          airingAt: item.airingAt,
+          timeStr,
+          countdownStr: statusStr,
+          isWithin3Hours: isJustAired,
+          isPast: true,
+        };
+      });
+  }, [library, dismissedKeys, nowSec]);
 
   const clearReadNotifs = useCallback(() => {
     const toDismiss = airingItems
@@ -359,7 +361,7 @@ export function NotificationsDropdown() {
     const item = airingItems[0];
     const ok = await showAppNotification("Koka airing alerts are on", {
       body: item
-        ? `You'll be told the moment episodes air. Next up: ${item.entry.media.title}, episode ${item.episode}.`
+        ? `Latest aired: ${item.entry.media.title}, episode ${item.episode}.`
         : "You'll be told the moment your episodes air.",
       icon: item?.entry.media.cover ?? undefined,
       tag: "koka-test",
@@ -391,7 +393,7 @@ export function NotificationsDropdown() {
           "relative flex h-8 w-8 md:h-9 md:w-9 items-center justify-center rounded-full md:rounded-lg border border-border text-muted-foreground transition-all duration-200 hover:bg-secondary hover:text-foreground active:scale-95",
           hasUrgent ? "border-primary/50 text-primary" : "",
         )}
-        title="Airing Schedule Notifications"
+        title="Aired Episode Notifications"
       >
         <Bell className="h-4 w-4" />
         {unreadCount > 0 ? (
@@ -427,7 +429,7 @@ export function NotificationsDropdown() {
               <div className="flex items-center gap-2">
                 <Clock className="h-4 w-4 text-primary" />
                 <h3 className="font-display text-sm font-semibold">
-                  Airing Schedule
+                  Aired Episodes
                 </h3>
               </div>
               <div className="flex items-center gap-1">
@@ -478,7 +480,7 @@ export function NotificationsDropdown() {
               {(
                 [
                   ["ALL", "All"],
-                  ["URGENT", "Airing Soon"],
+                  ["URGENT", "Just Aired"],
                   ["CURRENT", "Watching"],
                   ["PLANNING", "Planned"],
                 ] as const
@@ -589,7 +591,7 @@ export function NotificationsDropdown() {
               ) : (
                 <div className="py-8 text-center text-xs text-muted-foreground space-y-1">
                   <Sparkles className="mx-auto h-5 w-5 text-muted-foreground/60" />
-                  <p>No upcoming episodes found in your schedule.</p>
+                  <p>No recently aired episodes yet.</p>
                 </div>
               )}
             </div>

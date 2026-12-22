@@ -1734,9 +1734,11 @@ button:not(:disabled):active,
   --normal-bg: var(--card) !important;
   --normal-text: var(--foreground) !important;
   --normal-border: var(--border) !important;
+  z-index: 2147483647 !important;
 }
 
 [data-sonner-toast] {
+  pointer-events: auto !important;
   background-color: var(--card) !important;
   color: var(--foreground) !important;
   border: 1px solid var(--border) !important;

@@ -18,6 +18,7 @@ import {
   countdown,
 } from "@/components/AnimeCard";
 import { PageHeader } from "@/components/AppShell";
+import { DiscoverSearchPopup } from "@/components/DiscoverSearchPopup";
 import { useLibrary, useMediaMode } from "@/lib/store";
 import {
   MODE_COPY,
@@ -321,6 +322,7 @@ function LibraryPage() {
   );
   const [customList, setCustomList] = useState("ALL");
   const [query, setQuery] = useState("");
+  const [searchPopupOpen, setSearchPopupOpen] = useState(false);
 
   const setViewMode = (v: ViewMode) => {
     setViewModeState(v);
@@ -609,6 +611,15 @@ function LibraryPage() {
               <option value="releaseDate">Release date</option>
               <option value="anilistScore">AniList score</option>
             </select>
+            <button
+              type="button"
+              data-testid="library-search-btn"
+              onClick={() => setSearchPopupOpen(true)}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-surface px-3 py-1.5 text-xs font-medium text-foreground transition-all duration-150 hover:border-primary/60 hover:bg-secondary/60 active:scale-95"
+            >
+              <Search className="h-3.5 w-3.5 text-muted-foreground" />
+              <span>Search</span>
+            </button>
           </div>
         </div>
       </div>
@@ -643,6 +654,12 @@ function LibraryPage() {
           Nothing here yet. Import a list or add titles from the browse tab.
         </p>
       )}
+      <DiscoverSearchPopup
+        open={searchPopupOpen}
+        onOpenChange={setSearchPopupOpen}
+        mode={mode}
+        initialScope="library"
+      />
     </>
   );
 }

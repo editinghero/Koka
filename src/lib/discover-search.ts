@@ -1,4 +1,4 @@
-import type { AnimeMedia, MediaType } from "./types";
+import { mediaTypeOf, type AnimeMedia, type LibraryEntry, type MediaType } from "./types";
 
 export type StudioOption = {
   id: number;
@@ -250,7 +250,7 @@ export function filterMediaLocally(
       : null;
 
   return items.filter((m) => {
-    if (m.type !== filters.type) return false;
+    if (mediaTypeOf(m) !== filters.type) return false;
 
     if (filters.adultMode === "HIDE" && m.isAdult) return false;
     if (filters.adultMode === "ONLY" && !m.isAdult) return false;
@@ -328,4 +328,152 @@ export function countActiveDiscoverFilters(filters: AdvancedDiscoverFilters): nu
   if (filters.adultMode !== "HIDE") count += 1;
   if (filters.type === "ANIME" && filters.studio) count += 1;
   return count;
+}
+
+export function searchLibraryEntries(
+  entries: readonly LibraryEntry[],
+  filters: AdvancedDiscoverFilters,
+): LibraryEntry[] {
+  const rawQuery = filters.search.trim().toLowerCase();
+  const isTagQuery = rawQuery.startsWith("#");
+  const q = isTagQuery ? rawQuery.slice(1) : rawQuery;
+  const yearNum =
+    filters.year !== "ALL" && /^\d{4}$/.test(filters.year)
+      ? Number(filters.year)
+      : null;
+  const studioNeedle =
+    filters.type === "ANIME" && filters.studio
+      ? filters.studio.name.trim().toLowerCase()
+      : "";
+
+  const matched = entries.filter((entry) => {
+    const m = entry.media;
+    if (mediaTypeOf(m) !== filters.type) return false;
+    if (filters.adultMode === "HIDE" && m.isAdult) return false;
+    if (filters.adultMode === "ONLY" && !m.isAdult) return false;
+
+    if (q) {
+      const userTags = entry.tags ?? [];
+      const mediaTags = m.tags ?? [];
+      if (isTagQuery) {
+        const hit =
+          userTags.some((t) => t.toLowerCase().includes(q)) ||
+          mediaTags.some((t) => t.toLowerCase().includes(q));
+        if (!hit) return false;
+      } else {
+        const hay = [
+          m.title,
+          m.englishTitle ?? "",
+          m.romajiTitle ?? "",
+          m.titleNative ?? "",
+          ...(m.synonyms ?? []),
+          ...(m.genres ?? []),
+          ...(m.studios ?? []),
+          ...(m.allStudios?.map((s) => s.name) ?? []),
+          ...mediaTags,
+          ...userTags,
+          ...(entry.customLists ?? []),
+        ]
+          .join(" ")
+          .toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+    }
+
+    if (filters.genres.length > 0) {
+      const mediaGenres = new Set((m.genres ?? []).map((g) => g.toLowerCase()));
+      if (!filters.genres.every((g) => mediaGenres.has(g.toLowerCase()))) {
+        return false;
+      }
+    }
+
+    if (filters.tags.length > 0) {
+      const combinedTags = new Set(
+        [...(m.tags ?? []), ...(entry.tags ?? [])].map((t) => t.toLowerCase()),
+      );
+      if (!filters.tags.every((t) => combinedTags.has(t.toLowerCase()))) {
+        return false;
+      }
+    }
+
+    if (filters.type === "ANIME" && filters.season !== "ALL") {
+      if (m.season !== filters.season) return false;
+    }
+
+    if (yearNum) {
+      const startYear = m.startDate ? Number(m.startDate.slice(0, 4)) : null;
+      if (m.seasonYear !== yearNum && startYear !== yearNum) return false;
+    }
+
+    if (filters.format !== "ALL" && m.format !== filters.format) {
+      return false;
+    }
+
+    if (filters.status !== "ALL") {
+      const st = m.status ?? m.airingStatus;
+      if (st !== filters.status) return false;
+    }
+
+    if (filters.country !== "ALL" && m.countryOfOrigin !== filters.country) {
+      return false;
+    }
+
+    if (filters.minScore > 0) {
+      const sc = m.averageScore ?? m.meanScore ?? 0;
+      if (sc < filters.minScore) return false;
+    }
+
+    if (studioNeedle) {
+      const studios = [
+        ...(m.studios ?? []),
+        ...(m.allStudios?.map((s) => s.name) ?? []),
+      ].map((s) => s.toLowerCase());
+      if (!studios.some((s) => s.includes(studioNeedle))) {
+        return false;
+      }
+    }
+
+    return true;
+  });
+
+  return matched.sort((a, b) => {
+    switch (filters.sort) {
+      case "SCORE_DESC":
+        return (
+          (b.media.averageScore ?? b.media.meanScore ?? 0) -
+          (a.media.averageScore ?? a.media.meanScore ?? 0)
+        );
+      case "START_DATE_DESC": {
+        const at = a.media.startDate ? new Date(a.media.startDate).getTime() : 0;
+        const bt = b.media.startDate ? new Date(b.media.startDate).getTime() : 0;
+        return bt - at;
+      }
+      case "START_DATE": {
+        const at = a.media.startDate
+          ? new Date(a.media.startDate).getTime()
+          : Infinity;
+        const bt = b.media.startDate
+          ? new Date(b.media.startDate).getTime()
+          : Infinity;
+        return at - bt;
+      }
+      case "TITLE_ROMAJI":
+        return (a.media.romajiTitle ?? a.media.title).localeCompare(
+          b.media.romajiTitle ?? b.media.title,
+        );
+      case "TITLE_ROMAJI_DESC":
+        return (b.media.romajiTitle ?? b.media.title).localeCompare(
+          a.media.romajiTitle ?? a.media.title,
+        );
+      case "EPISODES_DESC":
+        return (b.media.episodes ?? 0) - (a.media.episodes ?? 0);
+      case "CHAPTERS_DESC":
+        return (b.media.chapters ?? 0) - (a.media.chapters ?? 0);
+      case "POPULARITY_DESC":
+        return (b.media.popularity ?? 0) - (a.media.popularity ?? 0);
+      case "UPDATED_AT_DESC":
+      default:
+        return b.updatedAt - a.updatedAt;
+    }
+  });
 }

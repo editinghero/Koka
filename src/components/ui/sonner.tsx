@@ -3,13 +3,14 @@ import { useSettings } from "@/lib/store";
 
 type ToasterProps = React.ComponentProps<typeof Sonner>;
 
-const Toaster = ({ ...props }: ToasterProps) => {
+const Toaster = ({ className, style, ...props }: ToasterProps) => {
   const { settings } = useSettings();
 
   return (
     <Sonner
       theme={settings.theme}
-      className="toaster group"
+      className={className ? `toaster group !z-[2147483647] ${className}` : "toaster group !z-[2147483647]"}
+      style={{ zIndex: 2147483647, ...style }}
       toastOptions={{
         classNames: {
           toast:

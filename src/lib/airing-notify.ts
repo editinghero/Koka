@@ -13,9 +13,22 @@ import type { LibraryEntry } from "./types";
 
 const PENDING_KEY = "koka_airing_pending";
 const NOTIFIED_KEY = "koka_aired_notified";
+const AIRED_KEY = "koka_aired_feed";
+export const AIRED_EVENT = "koka:aired-updated";
 /** Episodes that aired longer ago than this are dropped without a notification. */
 const MAX_AGE_SEC = 12 * 3600;
+export const FEED_MAX_AGE_SEC = 48 * 3600;
+export const JUST_AIRED_SEC = 3 * 3600;
 const MAX_NOTIFIED = 400;
+const MAX_FEED = 100;
+
+export type AiredRecord = {
+  id: number;
+  episode: number;
+  airingAt: number;
+  title: string;
+  cover?: string;
+};
 
 type Pending = {
   id: number;
@@ -191,6 +204,7 @@ export function scanAired(nowSec = Math.floor(Date.now() / 1000)): number | null
   const pending = readJson<PendingMap>(PENDING_KEY, {});
   let nextAt: number | null = null;
   let changed = false;
+  const newlyAired: AiredRecord[] = [];
 
   for (const [key, p] of Object.entries(pending)) {
     if (p.airingAt > nowSec) {
@@ -200,6 +214,15 @@ export function scanAired(nowSec = Math.floor(Date.now() / 1000)): number | null
     delete pending[key];
     changed = true;
     const age = nowSec - p.airingAt;
+    if (age <= FEED_MAX_AGE_SEC) {
+      newlyAired.push({
+        id: p.id,
+        episode: p.episode,
+        airingAt: p.airingAt,
+        title: p.title,
+        ...(p.cover ? { cover: p.cover } : {}),
+      });
+    }
     if (age > MAX_AGE_SEC || !claimNotified(key)) continue;
     void showAppNotification(p.title, {
       body: `Episode ${p.episode} ${agoText(age)}`,
@@ -209,5 +232,129 @@ export function scanAired(nowSec = Math.floor(Date.now() / 1000)): number | null
     });
   }
   if (changed) writeJson(PENDING_KEY, pending);
+  if (newlyAired.length > 0) appendAiredRecords(newlyAired, nowSec);
   return nextAt;
+}
+
+export function getAiredRecords(nowSec = Math.floor(Date.now() / 1000)): AiredRecord[] {
+  if (typeof window === "undefined") return [];
+  const raw = readJson<AiredRecord[]>(AIRED_KEY, []);
+  if (!Array.isArray(raw)) return [];
+  return raw.filter(
+    (r) =>
+      r &&
+      typeof r.id === "number" &&
+      typeof r.episode === "number" &&
+      typeof r.airingAt === "number" &&
+      r.airingAt <= nowSec &&
+      nowSec - r.airingAt <= FEED_MAX_AGE_SEC,
+  );
+}
+
+function appendAiredRecords(incoming: readonly AiredRecord[], nowSec: number): void {
+  const map = new Map<string, AiredRecord>();
+  for (const r of getAiredRecords(nowSec)) {
+    map.set(`${r.id}:${r.episode}`, r);
+  }
+  let added = false;
+  for (const r of incoming) {
+    const key = `${r.id}:${r.episode}`;
+    if (!map.has(key)) {
+      map.set(key, r);
+      added = true;
+    }
+  }
+  if (!added) return;
+  const next = Array.from(map.values())
+    .sort((a, b) => b.airingAt - a.airingAt)
+    .slice(0, MAX_FEED);
+  writeJson(AIRED_KEY, next);
+  if (typeof window !== "undefined") {
+    window.dispatchEvent(new Event(AIRED_EVENT));
+  }
+}
+
+export function formatAiredAgo(
+  airingAtSeconds: number,
+  nowSeconds = Math.floor(Date.now() / 1000),
+): { timeStr: string; statusStr: string; isJustAired: boolean } {
+  const age = Math.max(0, nowSeconds - airingAtSeconds);
+  const isJustAired = age <= JUST_AIRED_SEC;
+  const dateObj = new Date(airingAtSeconds * 1000);
+  const day = dateObj.getDate();
+  const month = dateObj.toLocaleDateString("en-US", { month: "short" });
+  const timeFormatted = dateObj
+    .toLocaleTimeString("en-US", {
+      hour: "numeric",
+      minute: "2-digit",
+      hour12: true,
+    })
+    .toLowerCase()
+    .replace(/\s+/g, "");
+  const timeStr = `Aired ${day} ${month} ${timeFormatted}`;
+
+  let statusStr = "Just aired";
+  if (age >= 300) {
+    const mins = Math.floor(age / 60);
+    if (mins < 60) {
+      statusStr = `Aired ${mins}m ago`;
+    } else {
+      const hours = Math.floor(mins / 60);
+      if (hours < 24) {
+        statusStr = `Aired ${hours}h ago`;
+      } else {
+        statusStr = `Aired ${Math.floor(hours / 24)}d ago`;
+      }
+    }
+  }
+
+  return { timeStr, statusStr, isJustAired };
+}
+
+export type AiredFeedCandidate = {
+  id: number;
+  key: string;
+  entry: LibraryEntry;
+  episode: number;
+  airingAt: number;
+};
+
+export function collectAiredEntries(
+  library: readonly LibraryEntry[],
+  records: readonly AiredRecord[],
+  nowSec = Math.floor(Date.now() / 1000),
+): AiredFeedCandidate[] {
+  const tracked = new Map<number, LibraryEntry>();
+  for (const entry of library) {
+    if (isTracked(entry)) tracked.set(entry.media.id, entry);
+  }
+
+  const map = new Map<string, AiredFeedCandidate>();
+  const push = (entry: LibraryEntry, episode: number, airingAt: number) => {
+    if (airingAt > nowSec || nowSec - airingAt > FEED_MAX_AGE_SEC) return;
+    const key = `${entry.media.id}:${episode}`;
+    const prev = map.get(key);
+    if (!prev || airingAt > prev.airingAt) {
+      map.set(key, { id: entry.media.id, key, entry, episode, airingAt });
+    }
+  };
+
+  for (const r of records) {
+    const entry = tracked.get(r.id);
+    if (entry) push(entry, r.episode, r.airingAt);
+  }
+
+  for (const entry of tracked.values()) {
+    const nextEp = entry.media.nextEpisode;
+    if (nextEp?.airingAt) {
+      push(entry, nextEp.episode, nextEp.airingAt);
+    }
+    for (const node of entry.media.airingSchedule ?? []) {
+      if (node.airingAt) {
+        push(entry, node.episode, node.airingAt);
+      }
+    }
+  }
+
+  return Array.from(map.values()).sort((a, b) => b.airingAt - a.airingAt);
 }
