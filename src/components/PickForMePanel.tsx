@@ -113,6 +113,7 @@ Keep the tone calm, thoughtful, spoiler-free, and formatted cleanly in Markdown.
 
       const res = await askGemini(prompt, {
         system: SPOILER_FREE_SYSTEM,
+        search: false,
       });
       setResult(res.text);
       setLastSeasonPicked(activeSeasonLabel);

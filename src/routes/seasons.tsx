@@ -483,6 +483,7 @@ function SeasonsPage() {
             }
             description="Spoiler-free overview of standout titles worth checking out, matched to your taste."
             label="Brief me"
+            search
             prompt={() =>
               `Write a calm, spoiler-free markdown briefing for this curated list of ${
                 isManga ? "manga" : "anime"

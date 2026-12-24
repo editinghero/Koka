@@ -290,10 +290,13 @@ export const GEMINI_MODELS = [
   "gemini-helium",
   "gemini-3.5-flash-lite",
   "gemini-4-hydrogen",
-  "gemini-4-neon",
-  "gemini-4-carbon",
-  "gemini-4-argon",
 ];
+
+export const PAID_ONLY_GEMINI_MODELS = new Set([
+  "gemini-4-carbon",
+  "gemini-4-neon",
+  "gemini-4-argon",
+]);
 
 const RETIRED_GEMINI_MODELS = new Set([
   "gemini-pro",

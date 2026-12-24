@@ -1339,6 +1339,7 @@ function AnimeDetail() {
           title={`Ask about ${media.title}`}
           description="Toggle spoilers on when you want the full picture, or toggle notes to include your personal notes."
           compact
+          allowNoteFetching
           notesContext={note?.body}
           context={`Title: "${media.title}" (${media.format || "TV"}${
             media.seasonYear ? `, ${media.season} ${media.seasonYear}` : ""
@@ -1374,6 +1375,7 @@ User Started: ${entry?.startedAt || "Not set"}. User Completed: ${
           title="Where was I? (AI Story Recap)"
           description={`Spoiler-free recap strictly up to your progress (${progress}/${total ?? "?"} ${copy.unit}).`}
           label="Generate Recap"
+          search
           spoilerFree
           prompt={() =>
             `The user is currently at ${copy.noun} progress ${progress}/${total ?? "?"} ${copy.unit} for "${media.title}". Provide a concise 3-4 sentence story recap of key events that occurred up to ${copy.unit} ${progress}. CRITICAL: Do NOT spoil anything beyond ${copy.unit} ${progress}. Keep it clean and spoiler-free.`
@@ -1383,6 +1385,7 @@ User Started: ${entry?.startedAt || "Not set"}. User Completed: ${
           title="Spoiler-free plot summary"
           description="Premise, tone and setting only — no characters, no twists."
           label="Summarise"
+          search
           prompt={() =>
             `Write a spoiler-free markdown summary of the ${copy.noun} "${media.title}" (${media.seasonYear ?? ""}). Sections: Premise (3-4 sentences), Tone & style, Themes, Who it's for. Do not name or describe any characters. Do not reveal any plot developments beyond the opening setup.`
           }
@@ -1392,6 +1395,7 @@ User Started: ${entry?.startedAt || "Not set"}. User Completed: ${
           description="Recent announcements about this title."
           label="Fetch news"
           search
+          strictSearch
           spoilerFree={false}
           prompt={() =>
             `Search the web for news from the last 30 days about the ${copy.noun} "${media.title}". Return short markdown bullets with bold dates. If there is nothing, say so plainly.`

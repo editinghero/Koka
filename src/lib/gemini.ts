@@ -1,13 +1,16 @@
 import { getSettings } from "./store";
-import { normalizeGeminiModel } from "./types";
+import { normalizeGeminiModel, PAID_ONLY_GEMINI_MODELS } from "./types";
 
 const INTERACTIONS_URL =
   "https://generativelanguage.googleapis.com/v1beta/interactions";
+
+const FREE_TIER_FALLBACK_MODELS = ["gemini-helium", "gemini-3.5-flash-lite"];
 
 export type GeminiResult = {
   text: string;
   sources: { title: string; uri: string }[];
   newTurns?: ChatTurn[];
+  searchFallback?: boolean;
 };
 
 type Part = {
@@ -49,6 +52,48 @@ type GeminiInteractionResponse = {
   steps?: InteractionStep[];
 };
 
+class GeminiRequestError extends Error {
+  status: number;
+  constructor(message: string, status: number) {
+    super(message);
+    this.status = status;
+  }
+}
+
+export function isGeminiQuotaError(err: unknown): boolean {
+  if (err instanceof GeminiRequestError && err.status === 429) {
+    return true;
+  }
+  const msg = err instanceof Error ? err.message : String(err ?? "");
+  return /exceeded your current quota|resource_exhausted|quota|rate limit|limit:s*0|gemini error 429/i.test(
+    msg,
+  );
+}
+
+function formatGeminiError(
+  err: unknown,
+  model: string,
+  usedSearch: boolean,
+): Error {
+  const msg = err instanceof Error ? err.message : String(err ?? "Gemini error");
+  if (isGeminiQuotaError(err)) {
+    if (PAID_ONLY_GEMINI_MODELS.has(model)) {
+      return new Error(
+        `${model} requires a paid Gemini API billing plan. Switch to gemini-helium or gemini-3.5-flash-lite in Settings, or enable billing in Google AI Studio.`,
+      );
+    }
+    if (usedSearch) {
+      return new Error(
+        "Google Search grounding quota is unavailable on your current API plan or key. Turn off Web search or check billing and limits at https://aistudio.google.com/rate-limit.",
+      );
+    }
+    return new Error(
+      `Gemini quota limit reached for ${model} on your current plan. Check https://aistudio.google.com/rate-limit or try gemini-3.5-flash-lite in Settings.`,
+    );
+  }
+  return err instanceof Error ? err : new Error(msg);
+}
+
 async function postGemini(
   model: string,
   body: Record<string, unknown>,
@@ -78,13 +123,16 @@ async function postGemini(
         json = JSON.parse(rawText) as GeminiInteractionResponse;
       } catch {
         if (!res.ok) {
-          throw new Error(`Gemini error ${res.status}`);
+          throw new GeminiRequestError(`Gemini error ${res.status}`, res.status);
         }
         throw new Error("Gemini returned an invalid response.");
       }
     }
     if (!res.ok) {
-      throw new Error(json.error?.message ?? `Gemini error ${res.status}`);
+      throw new GeminiRequestError(
+        json.error?.message ?? `Gemini error ${res.status}`,
+        res.status,
+      );
     }
     return json;
   }
@@ -93,6 +141,68 @@ async function postGemini(
   return (await callGeminiServer({
     data: { model: resolvedModel, body: payload },
   })) as GeminiInteractionResponse;
+}
+
+async function postGeminiWithFallback(
+  model: string,
+  buildBody: (withSearch: boolean) => Record<string, unknown>,
+  opts: {
+    geminiKey?: string;
+    search: boolean;
+    allowSearchFallback: boolean;
+  },
+): Promise<{
+  json: GeminiInteractionResponse;
+  searchFallback: boolean;
+}> {
+  const primaryModel = normalizeGeminiModel(model);
+  const modelsToTry = [primaryModel];
+  if (!PAID_ONLY_GEMINI_MODELS.has(primaryModel)) {
+    for (const candidate of FREE_TIER_FALLBACK_MODELS) {
+      if (candidate !== primaryModel) {
+        modelsToTry.push(candidate);
+      }
+    }
+  }
+
+  let lastErr: unknown;
+  let usedSearchLast = opts.search;
+
+  for (let i = 0; i < modelsToTry.length; i++) {
+    const currentModel = modelsToTry[i] ?? primaryModel;
+    try {
+      const json = await postGemini(
+        currentModel,
+        buildBody(opts.search),
+        opts.geminiKey,
+      );
+      return { json, searchFallback: false };
+    } catch (err) {
+      lastErr = err;
+      usedSearchLast = opts.search;
+      if (!isGeminiQuotaError(err)) {
+        throw formatGeminiError(err, currentModel, opts.search);
+      }
+      if (opts.search && opts.allowSearchFallback) {
+        try {
+          const json = await postGemini(
+            currentModel,
+            buildBody(false),
+            opts.geminiKey,
+          );
+          return { json, searchFallback: true };
+        } catch (fallbackErr) {
+          lastErr = fallbackErr;
+          usedSearchLast = false;
+          if (!isGeminiQuotaError(fallbackErr)) {
+            throw formatGeminiError(fallbackErr, currentModel, false);
+          }
+        }
+      }
+    }
+  }
+
+  throw formatGeminiError(lastErr, primaryModel, usedSearchLast);
 }
 
 function extractResponseText(json: GeminiInteractionResponse): string {
@@ -184,26 +294,41 @@ function turnsToInteractionInput(turns: ChatTurn[]): InteractionStep[] {
 
 export async function askGemini(
   prompt: string,
-  opts: { system?: string; search?: boolean; temperature?: number } = {},
+  opts: {
+    system?: string;
+    search?: boolean;
+    allowSearchFallback?: boolean;
+    temperature?: number;
+  } = {},
 ): Promise<GeminiResult> {
   const { geminiKey, model } = getSettings();
+  const useSearch = opts.search === true;
+  const allowSearchFallback = opts.allowSearchFallback !== false;
 
-  const body: Record<string, unknown> = {
-    input: prompt,
-  };
-  if (opts.system) {
-    body["system_instruction"] = opts.system;
-  }
-  if (opts.search !== false) {
-    body["tools"] = [{ type: "google_search" }];
-  }
+  const { json, searchFallback } = await postGeminiWithFallback(
+    model,
+    (withSearch) => {
+      const body: Record<string, unknown> = { input: prompt };
+      if (opts.system) {
+        body["system_instruction"] = opts.system;
+      }
+      if (withSearch) {
+        body["tools"] = [{ type: "google_search" }];
+      }
+      return body;
+    },
+    { geminiKey, search: useSearch, allowSearchFallback },
+  );
 
-  const json = await postGemini(model, body, geminiKey);
   const text = extractResponseText(json);
   const sources = extractSources(json);
 
   if (!text) throw new Error("Gemini returned an empty response.");
-  return { text, sources };
+  return {
+    text,
+    sources,
+    ...(searchFallback ? { searchFallback: true } : {}),
+  };
 }
 
 export type ChatTurn = {
@@ -218,6 +343,7 @@ export async function chatGemini(
   opts: {
     system?: string;
     search?: boolean;
+    allowSearchFallback?: boolean;
     temperature?: number;
     getAnimeNote?: (title: string) => string | undefined;
   } = {},
@@ -226,42 +352,58 @@ export async function chatGemini(
 
   const inputSteps = turnsToInteractionInput(turns);
   const newTurns: ChatTurn[] = [];
+  const allowSearchFallback = opts.allowSearchFallback !== false;
+  let searchEnabled = opts.search === true;
+  let didSearchFallback = false;
 
-  const tools: Record<string, unknown>[] = [];
-  if (opts.search !== false) {
-    tools.push({ type: "google_search" });
-  }
-  if (opts.getAnimeNote) {
-    tools.push({
-      type: "function",
-      name: "getAnimeNote",
-      description:
-        "Get the user's personal note for a specific anime or manga title.",
-      parameters: {
-        type: "object",
-        properties: {
-          title: {
-            type: "string",
-            description: "The title of the anime or manga.",
+  const buildTools = (withSearch: boolean): Record<string, unknown>[] => {
+    const tools: Record<string, unknown>[] = [];
+    if (withSearch) {
+      tools.push({ type: "google_search" });
+    }
+    if (opts.getAnimeNote) {
+      tools.push({
+        type: "function",
+        name: "getAnimeNote",
+        description:
+          "Get the user's personal note for a specific anime or manga title.",
+        parameters: {
+          type: "object",
+          properties: {
+            title: {
+              type: "string",
+              description: "The title of the anime or manga.",
+            },
           },
+          required: ["title"],
         },
-        required: ["title"],
-      },
-    });
-  }
+      });
+    }
+    return tools;
+  };
 
   for (let round = 0; round < 5; round++) {
-    const body: Record<string, unknown> = {
-      input: inputSteps,
-    };
-    if (opts.system) {
-      body["system_instruction"] = opts.system;
-    }
-    if (tools.length > 0) {
-      body["tools"] = tools;
+    const { json, searchFallback } = await postGeminiWithFallback(
+      model,
+      (withSearch) => {
+        const body: Record<string, unknown> = { input: inputSteps };
+        if (opts.system) {
+          body["system_instruction"] = opts.system;
+        }
+        const tools = buildTools(withSearch);
+        if (tools.length > 0) {
+          body["tools"] = tools;
+        }
+        return body;
+      },
+      { geminiKey, search: searchEnabled, allowSearchFallback },
+    );
+
+    if (searchFallback) {
+      searchEnabled = false;
+      didSearchFallback = true;
     }
 
-    const json = await postGemini(model, body, geminiKey);
     const responseSteps = json.steps ?? [];
     const functionCalls = responseSteps.filter(
       (step) => step.type === "function_call",
@@ -334,7 +476,12 @@ export async function chatGemini(
     };
     newTurns.push(finalTurn);
 
-    return { text, sources, newTurns };
+    return {
+      text,
+      sources,
+      newTurns,
+      ...(didSearchFallback ? { searchFallback: true } : {}),
+    };
   }
 
   throw new Error("Gemini exceeded maximum tool rounds.");

@@ -432,6 +432,7 @@ function Dashboard() {
           description="Latest news around the shows you're watching."
           label="Digest"
           search
+          strictSearch
           spoilerFree={false}
           prompt={() =>
             `Give me a concise markdown digest of anime news from the last 14 days for these shows. Group by title, one or two bullets each, include dates. Skip titles with no news.\n\nShows: ${watching

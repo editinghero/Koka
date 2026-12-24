@@ -34,7 +34,10 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 
-type Msg = ChatTurn & { sources?: { title: string; uri: string }[] };
+type Msg = ChatTurn & {
+  sources?: { title: string; uri: string }[];
+  searchFallback?: boolean;
+};
 
 const BASE_SYSTEM =
   "You are Koka, a calm and knowledgeable anime assistant inside a personal anime dashboard. " +
@@ -82,26 +85,17 @@ export function ChatPanel({
   const [spoilerFree, setSpoilerFree] = useState(
     defaultSpoilerFree && settings.spoilerFree
   );
-  // Web option is ON by default; notes option is OFF by default (mutually exclusive)
-  const [search, setSearch] = useState(true);
+  const [search, setSearch] = useState(false);
   const [includeNotes, setIncludeNotes] = useState(false);
   const [noteInjected, setNoteInjected] = useState(false);
   const scroller = useRef<HTMLDivElement>(null);
 
   const toggleNotes = useCallback(() => {
-    setIncludeNotes((prev) => {
-      const next = !prev;
-      if (next) setSearch(false); // Turn OFF Web when Notes is turned ON
-      return next;
-    });
+    setIncludeNotes((prev) => !prev);
   }, []);
 
   const toggleSearch = useCallback(() => {
-    setSearch((prev) => {
-      const next = !prev;
-      if (next) setIncludeNotes(false); // Turn OFF Notes when Web is turned ON
-      return next;
-    });
+    setSearch((prev) => !prev);
   }, []);
 
   // Load chat history from localStorage after client hydration or when animeId changes
@@ -215,10 +209,9 @@ ${topTags ? `- Favorite Tags: ${topTags}\n` : ""}- Library: ${completed} complet
         setNoteInjected(true);
       }
 
-      // Instructions for notes lookup vs Google Search
-      const notesInstruction = search
-        ? "NOTE ON USER NOTES: Live Web search is currently active. Google Gemini cannot combine web search with tool calls in the same request. If the user asks you to check, read, or inspect their personal notes (e.g. 'check my note on Naruto' or 'what are my thoughts on X?'), politely tell them to disable the 'Web' button in this chat toolbar so you can run the note lookup tool."
-        : "NOTE ON USER NOTES: Web search is OFF. The `getAnimeNote` function tool is active. Call `getAnimeNote` whenever the user asks about their personal notes, thoughts, or ratings on any anime or manga.";
+      const notesInstruction = allowNoteFetching
+        ? "The `getAnimeNote` tool is active. Call `getAnimeNote` whenever the user asks about their personal notes, thoughts, or ratings on any anime or manga."
+        : "";
 
       // Spoiler status
       const spoilerBlock = spoilerFree
@@ -236,7 +229,6 @@ ${topTags ? `- Favorite Tags: ${topTags}\n` : ""}- Library: ${completed} complet
         .filter(Boolean)
         .join("\n\n");
 
-      // Only pass getAnimeNote tool if search is disabled (Google Gemini API prohibits combining built-in search with function calling)
       const res = await chatGemini(
         next.map((m) => ({
           role: m.role,
@@ -246,7 +238,7 @@ ${topTags ? `- Favorite Tags: ${topTags}\n` : ""}- Library: ${completed} complet
         {
           system,
           search,
-          ...(!search ? { getAnimeNote } : {}),
+          ...(allowNoteFetching ? { getAnimeNote } : {}),
         },
       );
 
@@ -263,6 +255,9 @@ ${topTags ? `- Favorite Tags: ${topTags}\n` : ""}- Library: ${completed} complet
       const lastTurn = newTurns[newTurns.length - 1];
       if (lastTurn && res.sources?.length) {
         lastTurn.sources = res.sources;
+      }
+      if (lastTurn && res.searchFallback) {
+        lastTurn.searchFallback = true;
       }
 
       setMessages([...next, ...newTurns]);
@@ -341,6 +336,11 @@ ${topTags ? `- Favorite Tags: ${topTags}\n` : ""}- Library: ${completed} complet
               </p>
             ) : (
               <div key={i} className="max-w-full text-[13px]">
+                {m.searchFallback ? (
+                  <p className="mb-1.5 text-[11px] text-muted-foreground">
+                    Web search quota is unavailable on this plan — answered without live web results.
+                  </p>
+                ) : null}
                 <Markdown copyAnimeTitles>{m.text ?? ""}</Markdown>
                 {m.sources?.length ? (
                   <div className="mt-2 flex flex-wrap gap-1.5">

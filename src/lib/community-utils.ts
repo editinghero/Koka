@@ -593,6 +593,7 @@ Respond with ONLY a valid JSON object (no markdown prose outside the JSON) using
   const { text, sources } = await askGemini(prompt, {
     system,
     search: true,
+    allowSearchFallback: false,
     temperature: 0.2,
   });
 

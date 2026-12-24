@@ -131,6 +131,7 @@ function NewsPage() {
           description={`Headlines ${range}, grouped by title, with web sources.`}
           label="Fetch news"
           search
+          strictSearch
           spoilerFree={false}
           prompt={() =>
             `Perform a web search to find recent news, trailers, production updates, and announcements published ${range} for these anime: ${titles.join(", ") || "none"}. Group the findings by title using h3 headers. Provide bullet points with dates in bold and source details for each title where news is found. Only list titles that have actual news or updates.`
@@ -141,6 +142,7 @@ function NewsPage() {
           description="Confirmed dates, delays, new seasons and movie announcements."
           label="Check releases"
           search
+          strictSearch
           spoilerFree={false}
           prompt={() =>
             `Perform a web search for confirmed release-date news (new seasons, movies, delays, streaming windows) ${range} for these anime: ${titles.join(", ") || "none"}. Return a markdown table with columns Title, Announcement / Release Date, Status, Source. Only include verifiable items found via search.`

@@ -10,6 +10,7 @@ export function AiPanel({
   prompt,
   label = "Generate",
   search = false,
+  strictSearch = false,
   spoilerFree = true,
   storageHint,
 }: {
@@ -18,6 +19,7 @@ export function AiPanel({
   prompt: () => string;
   label?: string;
   search?: boolean;
+  strictSearch?: boolean;
   spoilerFree?: boolean;
   storageHint?: string;
 }) {
@@ -25,17 +27,21 @@ export function AiPanel({
   const [error, setError] = useState<string | null>(null);
   const [result, setResult] = useState<string | null>(null);
   const [sources, setSources] = useState<{ title: string; uri: string }[]>([]);
+  const [searchFallback, setSearchFallback] = useState(false);
 
   async function run() {
     setLoading(true);
     setError(null);
+    setSearchFallback(false);
     try {
       const res = await askGemini(prompt(), {
         ...(spoilerFree ? { system: SPOILER_FREE_SYSTEM } : {}),
         search,
+        ...(strictSearch ? { allowSearchFallback: false } : {}),
       });
       setResult(res.text);
       setSources(res.sources);
+      setSearchFallback(Boolean(res.searchFallback));
     } catch (e) {
       setError(e instanceof Error ? e.message : "Something went wrong");
     } finally {
@@ -73,6 +79,11 @@ export function AiPanel({
 
       {result ? (
         <div className="mt-4 border-t border-border pt-4">
+          {searchFallback ? (
+            <p className="mb-2 text-[11px] text-muted-foreground">
+              Web search quota is unavailable on this plan — answered without live web results.
+            </p>
+          ) : null}
           <Markdown copyAnimeTitles>{result}</Markdown>
           {sources.length > 0 ? (
             <div className="mt-3 flex flex-wrap gap-1.5">
