@@ -278,19 +278,62 @@ export async function anilist<T>(
   query: string,
   variables: Record<string, unknown>,
 ): Promise<T> {
-  const res = await fetch(ENDPOINT, {
-    method: "POST",
-    headers: { "Content-Type": "application/json", Accept: "application/json" },
-    body: JSON.stringify({ query, variables }),
-  });
-  const json = (await res.json()) as {
-    data?: T;
-    errors?: { message: string }[];
-  };
-  if (!res.ok || json.errors) {
-    throw new Error(json.errors?.[0]?.message ?? `AniList error ${res.status}`);
+  const body = JSON.stringify({ query, variables });
+  const maxAttempts = 3;
+
+  for (let attempt = 0; attempt < maxAttempts; attempt++) {
+    const res = await fetch(ENDPOINT, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", Accept: "application/json" },
+      body,
+    });
+
+    const retryable =
+      res.status === 429 ||
+      res.status === 502 ||
+      res.status === 503 ||
+      res.status === 504;
+
+    if (retryable && attempt < maxAttempts - 1) {
+      const retryAfterRaw = res.headers.get("retry-after");
+      const retrySeconds = retryAfterRaw ? Number(retryAfterRaw) : NaN;
+      const waitMs =
+        Number.isFinite(retrySeconds) && retrySeconds > 0
+          ? Math.min(retrySeconds * 1000, 5000)
+          : 600 * (attempt + 1);
+      await new Promise((r) => setTimeout(r, waitMs));
+      continue;
+    }
+
+    const rawText = await res.text();
+    let json: { data?: T; errors?: { message: string }[] } = {};
+    if (rawText) {
+      try {
+        json = JSON.parse(rawText) as {
+          data?: T;
+          errors?: { message: string }[];
+        };
+      } catch {
+        throw new Error(
+          res.ok
+            ? "AniList returned an invalid response."
+            : `AniList error ${res.status}`,
+        );
+      }
+    }
+
+    if (!res.ok || json.errors?.length) {
+      throw new Error(
+        json.errors?.[0]?.message ?? `AniList error ${res.status}`,
+      );
+    }
+    if (json.data == null) {
+      throw new Error("AniList returned an empty response.");
+    }
+    return json.data;
   }
-  return json.data as T;
+
+  throw new Error("AniList request failed after retries.");
 }
 
 export type DiscoverParams = {
@@ -418,7 +461,7 @@ export async function fetchDiscover(
     query,
     variables,
   );
-  let list = data.Page.media.map(normalizeMedia);
+  let list = (data.Page?.media ?? []).map(normalizeMedia);
   if (minScore && minScore > 0) {
     list = list.filter((m) => (m.averageScore ?? m.meanScore ?? 0) >= minScore);
   }
@@ -474,7 +517,7 @@ export async function searchAnime(
     }`,
     { search, type },
   );
-  return data.Page.media.map(normalizeMedia);
+  return (data.Page?.media ?? []).map(normalizeMedia);
 }
 
 export type AniListTagItem = {
@@ -512,7 +555,7 @@ export async function fetchPopularStudios(): Promise<StudioOption[]> {
     }`,
     {},
   );
-  return (data.Page.studios ?? []).filter((s) => s.isAnimationStudio);
+  return (data.Page?.studios ?? []).filter((s) => s.isAnimationStudio);
 }
 
 export async function searchAniListStudios(search: string): Promise<StudioOption[]> {
@@ -532,7 +575,7 @@ export async function searchAniListStudios(search: string): Promise<StudioOption
     }`,
     { search: q },
   );
-  return data.Page.studios ?? [];
+  return data.Page?.studios ?? [];
 }
 
 export type AdvancedDiscoverResult = {
@@ -661,9 +704,9 @@ export async function searchDiscoverAdvanced(
   }>(query, variables);
 
   return {
-    items: (data.Page.media ?? []).map(normalizeMedia),
-    hasNextPage: Boolean(data.Page.pageInfo?.hasNextPage),
-    total: data.Page.pageInfo?.total ?? null,
+    items: (data.Page?.media ?? []).map(normalizeMedia),
+    hasNextPage: Boolean(data.Page?.pageInfo?.hasNextPage),
+    total: data.Page?.pageInfo?.total ?? null,
     nextPage: page + 1,
   };
 }
@@ -716,7 +759,7 @@ export async function fetchNextAiringEpisodes(
       }`,
       { ids: ids.slice(0, 50) },
     );
-    data.Page.media.forEach((m) => {
+    (data.Page?.media ?? []).forEach((m) => {
       cachedScheduleMap.set(m.id, m.nextAiringEpisode ?? null);
     });
     lastScheduleFetchMs = now;
@@ -747,7 +790,7 @@ export async function fetchByIds(
       }`,
       type ? { ids: chunk, type } : { ids: chunk },
     );
-    out.push(...data.Page.media.map(normalizeMedia));
+    out.push(...(data.Page?.media ?? []).map(normalizeMedia));
     if (i + 50 < ids.length) await new Promise((r) => setTimeout(r, 700));
   }
   return out;
@@ -766,7 +809,7 @@ export async function fetchByMalIds(
       }`,
       { ids: chunk, type },
     );
-    out.push(...data.Page.media.map(normalizeMedia));
+    out.push(...(data.Page?.media ?? []).map(normalizeMedia));
     if (i + 50 < ids.length) await new Promise((r) => setTimeout(r, 700));
   }
   return out;
@@ -823,11 +866,12 @@ export async function fetchUserList(
   const entriesMap = new Map<number, LibraryEntry>();
   const notes: Note[] = [];
 
-  for (const list of data.MediaListCollection.lists) {
+  for (const list of data.MediaListCollection?.lists ?? []) {
     const listNameLower = list.name.trim().toLowerCase();
     const isCustom = Boolean(list.isCustomList);
 
-    for (const e of list.entries) {
+    for (const e of list.entries ?? []) {
+      if (!e?.media) continue;
       const media = normalizeMedia(e.media);
       const existing = entriesMap.get(media.id);
       const customLists = isCustom

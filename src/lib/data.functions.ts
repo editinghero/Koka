@@ -1,11 +1,12 @@
 import { createServerFn } from "@tanstack/react-start";
-import type {
-  FontOption,
-  LibraryEntry,
-  MediaType,
-  Note,
-  Settings,
-  UserProfile,
+import {
+  normalizeGeminiModel,
+  type FontOption,
+  type LibraryEntry,
+  type MediaType,
+  type Note,
+  type Settings,
+  type UserProfile,
 } from "./types";
 import type { CommunityItem } from "./community-utils";
 
@@ -49,7 +50,7 @@ export const getBootstrap = createServerFn({ method: "GET" }).handler(
       user,
       settings: {
         geminiKey: row.gemini_key ? "••••••••" : "",
-        model: row.model,
+        model: normalizeGeminiModel(row.model),
         anilistUser: row.anilist_user,
         spoilerFree: row.spoiler_free === 1,
         theme: row.theme === "light" ? "light" : "dark",
@@ -85,7 +86,7 @@ export const saveSettings = createServerFn({ method: "POST" })
 
     await repo.saveSettings(user.id, {
       gemini_key: keyToSave,
-      model: data.settings.model,
+      model: normalizeGeminiModel(data.settings.model),
       anilist_user: data.settings.anilistUser ?? "",
       spoiler_free: data.settings.spoilerFree ? 1 : 0,
       theme: data.settings.theme,
@@ -105,6 +106,7 @@ export const callGeminiServer = createServerFn({ method: "POST" })
     const { currentUser } = await import("@/server/session.server");
     const { getRepo } = await import("@/server/repo.server");
     const { decryptValue } = await import("@/server/crypto.server");
+    const { envVar } = await import("@/server/runtime.server");
 
     let apiKey = "";
     const user = await currentUser();
@@ -114,24 +116,54 @@ export const callGeminiServer = createServerFn({ method: "POST" })
         apiKey = await decryptValue(settings.gemini_key);
       }
     }
+    if (!apiKey) {
+      apiKey = envVar("GEMINI_API_KEY") ?? "";
+    }
 
     if (!apiKey) {
       throw new Error(
-        "No Gemini API key configured. Please add one in Settings to use AI features.",
+        "No Gemini API key configured. Please add one in Settings or set GEMINI_API_KEY on the server.",
       );
     }
 
-    const BASE = "https://generativelanguage.googleapis.com/v1beta/models";
+    const payload: Record<string, unknown> = {
+      ...data.body,
+      model: normalizeGeminiModel(data.model),
+      store: false,
+    };
+    const genCfg = payload["generation_config"];
+    if (genCfg && typeof genCfg === "object") {
+      const nextCfg = { ...(genCfg as Record<string, unknown>) };
+      delete nextCfg["temperature"];
+      delete nextCfg["top_p"];
+      delete nextCfg["topP"];
+      payload["generation_config"] = nextCfg;
+    }
+
     const res = await fetch(
-      `${BASE}/${encodeURIComponent(data.model)}:generateContent?key=${encodeURIComponent(apiKey)}`,
+      "https://generativelanguage.googleapis.com/v1beta/interactions",
       {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(data.body),
+        headers: {
+          "Content-Type": "application/json",
+          "x-goog-api-key": apiKey,
+        },
+        body: JSON.stringify(payload),
       },
     );
 
-    const json = (await res.json()) as { error?: { message?: string } };
+    const rawText = await res.text();
+    let json: { error?: { message?: string } } = {};
+    if (rawText) {
+      try {
+        json = JSON.parse(rawText) as { error?: { message?: string } };
+      } catch {
+        if (!res.ok) {
+          throw new Error(`Gemini error ${res.status}`);
+        }
+        throw new Error("Gemini returned an invalid response.");
+      }
+    }
     if (!res.ok) {
       throw new Error(json.error?.message ?? `Gemini error ${res.status}`);
     }
@@ -143,6 +175,7 @@ export const listGeminiModelsServer = createServerFn({ method: "GET" }).handler(
     const { currentUser } = await import("@/server/session.server");
     const { getRepo } = await import("@/server/repo.server");
     const { decryptValue } = await import("@/server/crypto.server");
+    const { envVar } = await import("@/server/runtime.server");
 
     let apiKey = "";
     const user = await currentUser();
@@ -152,6 +185,9 @@ export const listGeminiModelsServer = createServerFn({ method: "GET" }).handler(
         apiKey = await decryptValue(settings.gemini_key);
       }
     }
+    if (!apiKey) {
+      apiKey = envVar("GEMINI_API_KEY") ?? "";
+    }
 
     if (!apiKey) {
       return [];
@@ -159,10 +195,13 @@ export const listGeminiModelsServer = createServerFn({ method: "GET" }).handler(
 
     try {
       const res = await fetch(
-        `https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(apiKey)}`,
+        "https://generativelanguage.googleapis.com/v1beta/models",
+        { headers: { "x-goog-api-key": apiKey } },
       );
       if (!res.ok) return [];
-      const data = (await res.json()) as {
+      const rawText = await res.text();
+      if (!rawText) return [];
+      const data = JSON.parse(rawText) as {
         models?: Array<{
           name: string;
           supportedGenerationMethods?: string[];
@@ -170,14 +209,21 @@ export const listGeminiModelsServer = createServerFn({ method: "GET" }).handler(
       };
       const excludedPatterns =
         /(tts|speech|voice|robotics|rt-|live|audio|realtime|embedding|aqa|imagen|veo|image|video|diffusion|media|computer-use|vision-image)/i;
+      const deprecatedPatterns =
+        /^gemini-(1\.5|2\.0|pro($|-)|2\.5-(flash|flash-lite|pro)$)/i;
       return (data.models || [])
-        .filter((m) =>
-          m.supportedGenerationMethods?.includes("generateContent"),
-        )
+        .filter((m) => {
+          const methods = m.supportedGenerationMethods;
+          if (!methods || methods.length === 0) return true;
+          return (
+            methods.includes("generateContent") || methods.includes("interact")
+          );
+        })
         .map((m) => m.name.replace(/^models\//, ""))
         .filter(
           (name) =>
             name.startsWith("gemini") &&
+            !deprecatedPatterns.test(name) &&
             !excludedPatterns.test(name) &&
             !name.includes("image") &&
             !name.includes("video"),

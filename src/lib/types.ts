@@ -273,9 +273,11 @@ export type Settings = {
   font?: FontOption;
 };
 
+export const DEFAULT_GEMINI_MODEL = "gemini-helium";
+
 export const DEFAULT_SETTINGS: Settings = {
   geminiKey: "",
-  model: "gemini-3.5-flash-lite",
+  model: DEFAULT_GEMINI_MODEL,
   anilistUser: "",
   spoilerFree: true,
   theme: "dark",
@@ -284,9 +286,21 @@ export const DEFAULT_SETTINGS: Settings = {
   font: "default",
 };
 
-/** Models available on Google's Gemini API (with latest 3.5+, 3.8, and 4 Hydrogen). */
 export const GEMINI_MODELS = [
+  "gemini-helium",
   "gemini-3.5-flash-lite",
+  "gemini-4-hydrogen",
+  "gemini-4-neon",
+  "gemini-4-carbon",
+  "gemini-4-argon",
+];
+
+const RETIRED_GEMINI_MODELS = new Set([
+  "gemini-pro",
+  "gemini-pro-vision",
+  "gemini-2.5-flash",
+  "gemini-2.5-flash-lite",
+  "gemini-2.5-pro",
   "gemini-3.8-flash",
   "gemini-3.7-flash",
   "gemini-3.6-flash",
@@ -295,9 +309,21 @@ export const GEMINI_MODELS = [
   "gemini-3-flash-preview",
   "gemini-flash-latest",
   "gemini-flash-lite-latest",
-  "gemini-2.5-flash",
-  "gemini-2.5-flash-lite",
-];
+]);
+
+export function normalizeGeminiModel(model?: string | null): string {
+  const cleaned = (model ?? "").trim().replace(/^models\//, "");
+  if (!cleaned) return DEFAULT_GEMINI_MODEL;
+  const lower = cleaned.toLowerCase();
+  if (
+    RETIRED_GEMINI_MODELS.has(lower) ||
+    lower.startsWith("gemini-1.5") ||
+    lower.startsWith("gemini-2.0")
+  ) {
+    return DEFAULT_GEMINI_MODEL;
+  }
+  return cleaned;
+}
 
 export type FavoriteMedia = {
   id: number;

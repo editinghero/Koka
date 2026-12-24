@@ -101,17 +101,15 @@ function SettingsPage() {
   }, [section, highlight]);
 
   useEffect(() => {
-    if (settings.geminiKey) {
-      setLoadingModels(true);
-      listGeminiModelsServer()
-        .then((models) => {
-          if (models && models.length > 0) {
-            setLiveModels(models);
-          }
-        })
-        .catch(() => {})
-        .finally(() => setLoadingModels(false));
-    }
+    setLoadingModels(true);
+    listGeminiModelsServer()
+      .then((models) => {
+        if (models && models.length > 0) {
+          setLiveModels(models);
+        }
+      })
+      .catch(() => {})
+      .finally(() => setLoadingModels(false));
   }, [settings.geminiKey]);
 
   const availableModels = useMemo(
@@ -238,7 +236,7 @@ function SettingsPage() {
                 <Input
                   value={settings.model}
                   onChange={(e) => update({ model: e.target.value })}
-                  placeholder="e.g. gemini-3-pro-preview"
+                  placeholder="e.g. gemini-helium"
                 />
               ) : null}
               <p className="text-xs text-muted-foreground">

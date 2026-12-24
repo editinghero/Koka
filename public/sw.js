@@ -65,6 +65,17 @@ async function trimCache(cacheName, maxItems) {
   } catch {}
 }
 
+function hashCacheKey(input) {
+  let h1 = 0x811c9dc5;
+  let h2 = 0x01000193;
+  for (let i = 0; i < input.length; i++) {
+    const ch = input.charCodeAt(i);
+    h1 = Math.imul(h1 ^ ch, 0x01000193) >>> 0;
+    h2 = Math.imul(h2 ^ (ch + i), 0x85ebca6b) >>> 0;
+  }
+  return `${h1.toString(16).padStart(8, "0")}${h2.toString(16).padStart(8, "0")}${input.length.toString(16)}`;
+}
+
 self.addEventListener("fetch", (event) => {
   const request = event.request;
   const url = new URL(request.url);
@@ -78,20 +89,25 @@ self.addEventListener("fetch", (event) => {
           bodyText = await request.clone().text();
         } catch {}
 
-        const cacheKey = new Request(
-          `https://koka-graphql.internal/cache?q=${encodeURIComponent(bodyText)}`,
-        );
+        const cacheKey = bodyText
+          ? new Request(`https://koka-graphql.internal/cache/${hashCacheKey(bodyText)}`)
+          : null;
 
         try {
           const networkResponse = await fetch(request);
-          if (networkResponse && networkResponse.status === 200) {
+          if (cacheKey && networkResponse && networkResponse.status === 200) {
             const clone = networkResponse.clone();
-            caches.open(DATA_CACHE).then((cache) => cache.put(cacheKey, clone));
+            caches
+              .open(DATA_CACHE)
+              .then((cache) => cache.put(cacheKey, clone))
+              .catch(() => {});
           }
           return networkResponse;
         } catch (err) {
-          const cached = await caches.match(cacheKey);
-          if (cached) return cached;
+          if (cacheKey) {
+            const cached = await caches.match(cacheKey).catch(() => undefined);
+            if (cached) return cached;
+          }
           throw err;
         }
       })(),

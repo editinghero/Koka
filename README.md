@@ -66,7 +66,7 @@ A calm, full-stack anime and manga tracking workspace with AI news digests, cust
 
 1. Go to Settings.
 2. Get a free Gemini API key from [Google AI Studio](https://aistudio.google.com/apikey).
-3. Paste your key and select your preferred model (e.g., `gemini-2.5-flash`).
+3. Paste your key and select your preferred model (e.g., `gemini-helium`).
 4. Your key is encrypted and stored securely on Cloudflare D1.
 
 **Option B: Skip AI**
@@ -162,7 +162,7 @@ Smooth seemless android wrapper app
 **AI Features not working?**
 
 - Verify your Gemini API key in Settings.
-- Make sure you are using a valid free-tier model (e.g. `gemini-2.5-flash`).
+- Make sure you are using a valid free-tier model (e.g. `gemini-helium`).
 
 ---
 

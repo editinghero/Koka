@@ -241,6 +241,7 @@ ${topTags ? `- Favorite Tags: ${topTags}\n` : ""}- Library: ${completed} complet
         next.map((m) => ({
           role: m.role,
           parts: m.parts ?? [{ text: m.text }],
+          ...(m.steps ? { steps: m.steps } : {}),
         })),
         {
           system,

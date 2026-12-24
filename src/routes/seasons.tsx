@@ -409,11 +409,19 @@ function SeasonsPage() {
       {isLoading ? <GridSkeleton /> : null}
       {error ? (
         <p className="panel p-6 text-sm text-destructive">
-          Could not load that chart. Try again shortly.
+          {error instanceof Error && error.message
+            ? `Could not load that chart: ${error.message}`
+            : "Could not load that chart. Try again shortly."}
         </p>
       ) : null}
 
-      {data ? (
+      {!isLoading && !error && data && data.length === 0 ? (
+        <p className="panel p-6 text-sm text-muted-foreground">
+          No titles found for the selected filters.
+        </p>
+      ) : null}
+
+      {data && data.length > 0 ? (
         <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-5">
           {data.map((media) => (
             <AnimeCard
