@@ -123,7 +123,7 @@ export const AnimeCard = memo(function AnimeCard({
   return (
     <div
       data-card-press
-      className="group panel card-pressable overflow-hidden transition-all duration-150 active:scale-[0.97] active:opacity-80"
+      className="group panel card-pressable koka-cv-card overflow-hidden transition-[transform,opacity,border-color,box-shadow] duration-250 ease-[cubic-bezier(0.22,1,0.36,1)] hover:-translate-y-1 hover:border-primary/40 hover:shadow-[var(--shadow-lift)] active:scale-[0.97] active:opacity-80"
     >
       <div className="relative">
         <Link
@@ -134,7 +134,7 @@ export const AnimeCard = memo(function AnimeCard({
         >
           <Cover
             media={media}
-            className="aspect-[3/4] rounded-none transition-transform duration-500 group-hover:scale-[1.04]"
+            className="aspect-[3/4] rounded-none transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-[1.04]"
           />
         </Link>
         <AnimeCommunityCornerButton

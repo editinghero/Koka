@@ -1,4 +1,3 @@
-import { useEffect } from "react";
 import { CustomThemeSection } from "@/components/CustomThemeSection";
 import { EclipseThemeCard } from "@/components/EclipseThemeCard";
 import { ThemeShuffleControls } from "@/components/ThemeShuffleControls";
@@ -22,10 +21,6 @@ function FontPicker({
   active: FontOption;
   onPick: (font: FontOption) => void;
 }) {
-  useEffect(() => {
-    FONT_OPTIONS.forEach((f) => loadFontAssets(f.id));
-  }, []);
-
   return (
     <div className="mt-4">
       <p className="mb-2 text-xs font-medium text-muted-foreground">
@@ -36,7 +31,12 @@ function FontPicker({
           <button
             key={f.id}
             type="button"
-            onClick={() => onPick(f.id)}
+            onMouseEnter={() => loadFontAssets(f.id)}
+            onFocus={() => loadFontAssets(f.id)}
+            onClick={() => {
+              loadFontAssets(f.id);
+              onPick(f.id);
+            }}
             style={{ fontFamily: f.fontStack }}
             className={cn(
               "rounded-lg border p-3 text-left transition-all duration-150 active:scale-95",

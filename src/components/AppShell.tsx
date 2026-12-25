@@ -490,7 +490,7 @@ export function AppShell({ children }: { children: ReactNode }) {
     <div className="min-h-screen bg-background">
       <aside
         className={cn(
-          "fixed inset-y-0 left-0 z-30 hidden flex-col border-r border-sidebar-border bg-sidebar px-3 py-5 transition-all duration-300 md:flex",
+          "fixed inset-y-0 left-0 z-30 hidden flex-col border-r border-sidebar-border bg-sidebar px-3 py-5 transition-[width,padding,transform] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] md:flex",
           collapsed ? "w-16" : "w-60",
         )}
       >
@@ -734,7 +734,7 @@ export function AppShell({ children }: { children: ReactNode }) {
         <main className="mx-auto w-full max-w-6xl px-4 pt-6 pb-28 md:px-8 md:pt-8 md:pb-12">
           <div
             key={pathname}
-            className="animate-in duration-150 fade-in-0 ease-out"
+            className="koka-page-enter"
           >
             {children}
           </div>

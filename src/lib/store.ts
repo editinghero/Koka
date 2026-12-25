@@ -16,7 +16,7 @@ import {
   type UserProfile,
   type WatchStatus,
 } from "./types";
-import { loadFontAssets } from "./fonts";
+import { preloadActiveFonts } from "./fonts";
 import { applyThemeColor } from "./themes";
 import { applyActiveCustomTheme } from "./custom-theme";
 import { isEclipsePreset, syncEclipseDocumentAttributes } from "./eclipse-theme";
@@ -135,7 +135,7 @@ export function applyThemeFromSettings(settingsOverride?: Settings) {
     if (typeof window !== "undefined") {
       window.localStorage.setItem("koka:font", font);
     }
-    loadFontAssets(font);
+    preloadActiveFonts(font, customApplied ? null : preset);
     applyFontForce();
   } catch {
     /* ignore */

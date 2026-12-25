@@ -56,7 +56,7 @@ export function NewsArticleCard({
   const hasImage = Boolean(article.imageUrl) && !imageError;
 
   return (
-    <article className="panel group flex flex-col justify-between overflow-hidden p-4 transition-all duration-200 hover:border-primary/50 hover:shadow-sm">
+    <article className="panel group koka-cv-card flex flex-col justify-between overflow-hidden p-4 transition-[transform,opacity,border-color,box-shadow] duration-250 ease-[cubic-bezier(0.22,1,0.36,1)] hover:-translate-y-1 hover:border-primary/50 hover:shadow-[var(--shadow-lift)] active:scale-[0.98]">
       <div className="space-y-3">
         {hasImage ? (
           <div className="relative aspect-video w-full overflow-hidden rounded-lg bg-secondary/50">
@@ -67,7 +67,7 @@ export function NewsArticleCard({
               decoding="async"
               referrerPolicy="no-referrer"
               onError={() => setImageError(true)}
-              className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.02]"
+              className="h-full w-full object-cover transition-transform duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] group-hover:scale-[1.03]"
             />
           </div>
         ) : null}

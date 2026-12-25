@@ -49,7 +49,10 @@ export function SplashScreen() {
       }}
     >
       <div className="flex flex-col items-center gap-4">
-        <span className="splash-shine font-display text-5xl font-semibold tracking-[0.2em]">
+        <span
+          className="splash-shine text-5xl font-semibold tracking-[0.2em]"
+          style={{ fontFamily: '"Sora", ui-sans-serif, system-ui, sans-serif' }}
+        >
           KOKA
         </span>
         <span className="h-px w-24 origin-left animate-pulse bg-white/15" />

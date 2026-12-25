@@ -4,6 +4,13 @@ const CACHE_VERSION = "koka-v3";
 const SHELL_CACHE = `${CACHE_VERSION}-shell`;
 const DATA_CACHE = `${CACHE_VERSION}-data`;
 const AIRING_IMAGES_CACHE = `${CACHE_VERSION}-airing-images`;
+const FONT_CACHE = `${CACHE_VERSION}-fonts`;
+const FONT_HOSTS = new Set([
+  "fonts.googleapis.com",
+  "fonts.gstatic.com",
+  "api.fontshare.com",
+  "cdn.fontshare.com",
+]);
 const MAX_AIRING_IMAGES = 60;
 
 const PRECACHE_ASSETS = [
@@ -117,6 +124,25 @@ self.addEventListener("fetch", (event) => {
 
   // Skip any other non-GET requests (e.g. server mutations)
   if (request.method !== "GET") return;
+
+  if (FONT_HOSTS.has(url.hostname)) {
+    event.respondWith(
+      caches.open(FONT_CACHE).then(async (cache) => {
+        const cached = await cache.match(request);
+        if (cached) return cached;
+        try {
+          const response = await fetch(request);
+          if (response && (response.status === 200 || response.type === "opaque")) {
+            cache.put(request, response.clone()).catch(() => {});
+          }
+          return response;
+        } catch {
+          return new Response("", { status: 408, statusText: "Offline Font Unavailable" });
+        }
+      }),
+    );
+    return;
+  }
 
   // 2. Navigation requests (HTML Pages) -> Network-first (using the navigation preload
   //    response when available) with Shell fallback

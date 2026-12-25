@@ -1,5 +1,5 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useEffect, useMemo, useState } from "react";
+import { useDeferredValue, useEffect, useMemo, useState } from "react";
 import {
   Search,
   LayoutGrid,
@@ -322,6 +322,7 @@ function LibraryPage() {
   );
   const [customList, setCustomList] = useState("ALL");
   const [query, setQuery] = useState("");
+  const deferredQuery = useDeferredValue(query);
   const [searchPopupOpen, setSearchPopupOpen] = useState(false);
 
   const setViewMode = (v: ViewMode) => {
@@ -372,7 +373,7 @@ function LibraryPage() {
   }, [library]);
 
   const filtered = useMemo(() => {
-    const rawQuery = query.trim().toLowerCase();
+    const rawQuery = deferredQuery.trim().toLowerCase();
     const isHashtagSearch = rawQuery.startsWith("#");
     const q = rawQuery.replace(/^#/, "");
 
@@ -456,7 +457,7 @@ function LibraryPage() {
         }
         return b.updatedAt - a.updatedAt;
       });
-  }, [library, status, genre, ratingFilter, customList, query, sort]);
+  }, [library, status, genre, ratingFilter, customList, deferredQuery, sort]);
 
   return (
     <>

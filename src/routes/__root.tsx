@@ -14,6 +14,11 @@ import { AppShell } from "@/components/AppShell";
 import { AuthScreen } from "@/components/AuthScreen";
 import { PinLock } from "@/components/PinLock";
 import { SplashScreen } from "@/components/SplashScreen";
+import {
+  DEFAULT_FONT_STYLESHEET_URL,
+  FONT_CACHE_KEYS,
+  THEME_FONT_CACHE_KEYS,
+} from "@/lib/fonts";
 import { ALL_THEMES } from "@/lib/themes";
 import {
   applyThemeFromSettings,
@@ -126,6 +131,18 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
         },
         { rel: "apple-touch-icon", href: "/apple-touch-icon.png" },
         { rel: "manifest", href: "/manifest.webmanifest" },
+        { rel: "dns-prefetch", href: "https://s4.anilist.co" },
+        {
+          rel: "preconnect",
+          href: "https://s4.anilist.co",
+          crossOrigin: "anonymous",
+        },
+        { rel: "dns-prefetch", href: "https://graphql.anilist.co" },
+        {
+          rel: "preconnect",
+          href: "https://graphql.anilist.co",
+          crossOrigin: "anonymous",
+        },
         { rel: "preconnect", href: "https://fonts.googleapis.com" },
         {
           rel: "preconnect",
@@ -134,7 +151,7 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
         },
         {
           rel: "stylesheet",
-          href: "https://fonts.googleapis.com/css2?family=Manrope:ital,wght@0,400;0,500;0,600;0,700;1,400;1,500;1,600;1,700&family=Sora:ital,wght@0,500;0,600;0,700;1,500;1,600;1,700&family=Cormorant+Garamond:wght@600;700&family=Lato:wght@400;700&family=Bricolage+Grotesque:wght@400;500;700;800&family=Fraunces:opsz,wght@9..144,500..700&family=DM+Sans:wght@400;500;700&family=Instrument+Serif&family=Figtree:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=Newsreader:ital,opsz,wght@0,6..72,500..700;1,6..72,400..600&family=Syne:wght@700;800&family=Space+Grotesk:wght@400;500;600;700&family=Outfit:wght@400;500;600;700&display=swap",
+          href: DEFAULT_FONT_STYLESHEET_URL,
         },
       ],
     }),
@@ -149,6 +166,8 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
 const THEME_COLORS_JSON = JSON.stringify(
   Object.fromEntries(ALL_THEMES.map((t) => [t.id, t.swatch[0]])),
 );
+const FONT_CACHE_MAP_JSON = JSON.stringify(FONT_CACHE_KEYS);
+const THEME_FONT_CACHE_MAP_JSON = JSON.stringify(THEME_FONT_CACHE_KEYS);
 
 function RootShell({ children }: { children: ReactNode }) {
   return (
@@ -163,7 +182,7 @@ function RootShell({ children }: { children: ReactNode }) {
         <HeadContent />
         <script
           dangerouslySetInnerHTML={{
-            __html: `var THEME_COLORS=${THEME_COLORS_JSON};try{var c=localStorage.getItem("koka:cache");var f=localStorage.getItem("koka:font");if(!f&&c){var p0=JSON.parse(c);if(p0&&p0.settings&&p0.settings.font)f=p0.settings.font;}if(f)document.documentElement.setAttribute("data-font",f);if(c){var p=JSON.parse(c);if(p&&p.settings){var dark=p.settings.theme==="dark";var t=dark?(p.settings.darkTheme||"umi"):(p.settings.lightTheme||"paper");document.documentElement.classList.toggle("dark",dark);document.documentElement.setAttribute("data-theme",t);document.documentElement.setAttribute("data-ec-theme",dark?"dark":"light");if(t==="eclipse")document.documentElement.setAttribute("data-eclipse","true");var m=document.querySelector('meta[name="theme-color"]');var k=t==="coral"?"koka":t;if(m){if(t==="eclipse")m.setAttribute("content",dark?"#0e0e0f":"#f4f1ec");else if(THEME_COLORS[k])m.setAttribute("content",THEME_COLORS[k]);}var cc=localStorage.getItem("koka:custom-css:"+(dark?"dark":"light"));if(cc){document.documentElement.setAttribute("data-theme","custom");document.documentElement.removeAttribute("data-eclipse");var ce=document.getElementById("koka-custom-theme")||document.createElement("style");ce.id="koka-custom-theme";ce.textContent=cc;document.head.appendChild(ce);var cb=localStorage.getItem("koka:custom-bg:"+(dark?"dark":"light"));if(m&&cb)m.setAttribute("content",cb);}}}}catch(e){}`,
+            __html: `var THEME_COLORS=${THEME_COLORS_JSON};var FONT_CACHE_MAP=${FONT_CACHE_MAP_JSON};var THEME_FONT_MAP=${THEME_FONT_CACHE_MAP_JSON};function injectCachedFont(k){try{var cs=localStorage.getItem("koka:font-css:"+k);if(cs&&cs.indexOf("@font-face")!==-1&&!document.getElementById("koka-font-css-"+k)){var st=document.createElement("style");st.id="koka-font-css-"+k;st.textContent=cs;document.head.appendChild(st);}}catch(e){}}try{var c=localStorage.getItem("koka:cache");var f=localStorage.getItem("koka:font");var ff=localStorage.getItem("koka:font-force")==="1";if(!f&&c){var p0=JSON.parse(c);if(p0&&p0.settings&&p0.settings.font)f=p0.settings.font;}if(f)document.documentElement.setAttribute("data-font",f);if(f&&f!=="default"&&FONT_CACHE_MAP[f]){FONT_CACHE_MAP[f].forEach(injectCachedFont);}if(c){var p=JSON.parse(c);if(p&&p.settings){var dark=p.settings.theme==="dark";var t=dark?(p.settings.darkTheme||"umi"):(p.settings.lightTheme||"paper");document.documentElement.classList.toggle("dark",dark);document.documentElement.setAttribute("data-theme",t);document.documentElement.setAttribute("data-ec-theme",dark?"dark":"light");if(t==="eclipse")document.documentElement.setAttribute("data-eclipse","true");var m=document.querySelector('meta[name="theme-color"]');var k=t==="coral"?"koka":t;if(m){if(t==="eclipse")m.setAttribute("content",dark?"#0e0e0f":"#f4f1ec");else if(THEME_COLORS[k])m.setAttribute("content",THEME_COLORS[k]);}var cc=localStorage.getItem("koka:custom-css:"+(dark?"dark":"light"));if(cc){document.documentElement.setAttribute("data-theme","custom");document.documentElement.removeAttribute("data-eclipse");var ce=document.getElementById("koka-custom-theme")||document.createElement("style");ce.id="koka-custom-theme";ce.textContent=cc;document.head.appendChild(ce);var cb=localStorage.getItem("koka:custom-bg:"+(dark?"dark":"light"));if(m&&cb)m.setAttribute("content",cb);}else if(THEME_FONT_MAP[t]&&!(ff&&f&&f!=="default")){THEME_FONT_MAP[t].forEach(injectCachedFont);}}}}catch(e){}`,
           }}
         />
       </head>

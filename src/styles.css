@@ -157,7 +157,6 @@
   -webkit-backdrop-filter: blur(36px) saturate(190%);
   backdrop-filter: blur(36px) saturate(190%);
   transform: translateZ(0);
-  will-change: transform, backdrop-filter;
 }
 
 .glass-popover {
@@ -165,7 +164,6 @@
   -webkit-backdrop-filter: blur(36px) saturate(190%) !important;
   backdrop-filter: blur(36px) saturate(190%) !important;
   transform: translateZ(0);
-  will-change: transform, backdrop-filter;
 }
 
 :root {
@@ -347,8 +345,27 @@
 .anime-card-press,
 [data-card-press],
 .panel.group {
-  transition: transform 120ms cubic-bezier(0.2, 0, 0, 1), opacity 120ms ease, box-shadow 150ms ease;
-  will-change: transform;
+  transition: transform 240ms cubic-bezier(0.22, 1, 0.36, 1), opacity 180ms ease, box-shadow 240ms cubic-bezier(0.22, 1, 0.36, 1), border-color 200ms ease;
+}
+
+.koka-cv-card {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 320px;
+}
+
+@keyframes koka-page-enter {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 12px, 0) scale(0.992);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+.koka-page-enter {
+  animation: koka-page-enter 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
 .card-pressable:active,
@@ -1943,6 +1960,9 @@ button:not(:disabled):active,
   .koka-island[data-collapsed="true"] .koka-island-wing {
     transition-duration: 120ms;
     transition-delay: 0ms;
+  }
+  .koka-page-enter {
+    animation: none;
   }
 }
 
