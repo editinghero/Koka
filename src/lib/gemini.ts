@@ -753,6 +753,8 @@ async function runOpenAiChat(
       model: activeModel,
       messages,
       ...(tools.length > 0 ? { tools } : {}),
+      // Browser search pulls whole pages into context; low effort keeps it from over-browsing
+      ...(withWeb && effectiveBrowserSearch ? { reasoning_effort: "low" } : {}),
     };
 
     let json: OpenAiChatResponse;

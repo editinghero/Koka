@@ -45,6 +45,36 @@ const BASE_SYSTEM =
   "When referencing any specific anime/manga title from the user's library or given context that has a known numeric ID, format it as [Title Name](/anime/ID). " +
   "When recommending or discussing titles from the wider medium or web whose numeric ID is not known, write the title in bold (e.g. **Title Name**) or with an AniList link if known, and do NOT use placeholder IDs like /anime/ID.";
 
+const NOTES_HIDDEN = "Notes are turned off.";
+
+/** Strips note bodies fetched in earlier turns, keeping tool call/result pairs intact. */
+function redactNotes(turn: ChatTurn): ChatTurn {
+  if (turn.role !== "function") return turn;
+  return {
+    ...turn,
+    parts: turn.parts.map((p) =>
+      p.functionResponse?.name === "getAnimeNote"
+        ? {
+            ...p,
+            functionResponse: {
+              ...p.functionResponse,
+              response: { content: NOTES_HIDDEN },
+            },
+          }
+        : p,
+    ),
+    ...(turn.steps
+      ? {
+          steps: turn.steps.map((st) =>
+            st.type === "function_result" && st.name === "getAnimeNote"
+              ? { ...st, result: JSON.stringify({ content: NOTES_HIDDEN }) }
+              : st,
+          ),
+        }
+      : {}),
+  };
+}
+
 export function ChatPanel({
   title = "Ask Koka AI",
   description,
@@ -87,7 +117,6 @@ export function ChatPanel({
   );
   const [search, setSearch] = useState(false);
   const [includeNotes, setIncludeNotes] = useState(false);
-  const [noteInjected, setNoteInjected] = useState(false);
   const scroller = useRef<HTMLDivElement>(null);
 
   const groqBuiltInWeb =
@@ -118,9 +147,6 @@ export function ChatPanel({
     // Older saved chats only have `text`; ChatPanel falls back to it when `parts` is missing.
     setMessages(initial as unknown as Msg[]);
     setHydrated(true);
-    if (!initial || initial.length === 0) {
-      setNoteInjected(false);
-    }
   }, [animeId]);
 
   // Sync message state changes to local storage only after initial hydration
@@ -136,7 +162,6 @@ export function ChatPanel({
   function handleClear() {
     setMessages([]);
     setError(null);
-    setNoteInjected(false);
     if (animeId) {
       clearAnimeChatHistory(animeId);
     } else {
@@ -184,7 +209,10 @@ ${topTags ? `- Favorite Tags: ${topTags}\n` : ""}- Library: ${completed} complet
   const getAnimeNote = useCallback(
     (targetTitle: string) => {
       const query = targetTitle.toLowerCase();
-      const note = notes.find((n) => n.title.toLowerCase().includes(query));
+      const note = query.trim()
+        ? (notes.find((n) => n.title.toLowerCase() === query) ??
+          notes.find((n) => n.title.toLowerCase().includes(query)))
+        : undefined;
       if (note) {
         return `Note for ${note.title}:\n\n${note.body}`;
       }
@@ -214,19 +242,17 @@ ${topTags ? `- Favorite Tags: ${topTags}\n` : ""}- Library: ${completed} complet
           "When recommending or discussing titles whose numeric ID is not known, write the title in bold (e.g. **Title Name**)."
         : BASE_SYSTEM;
 
-      // Single per-entry note context: only injected once per chat session, never duplicated
+      // The system prompt is rebuilt on every turn, so send the note whenever the toggle is on
       let notesBlock = "";
-      if (includeNotes && notesContext && !noteInjected) {
+      if (includeNotes && notesContext) {
         notesBlock = `User's Personal Note for this title:\n${notesContext}`;
-        setNoteInjected(true);
       }
 
-      const canFetchNotes = allowNoteFetching && !(groqBuiltInWeb && search);
+      const canFetchNotes =
+        includeNotes && allowNoteFetching && !(groqBuiltInWeb && search);
       const notesInstruction = canFetchNotes
         ? "The `getAnimeNote` tool is active. Call `getAnimeNote` whenever the user asks about their personal notes, thoughts, or ratings on any anime or manga."
-        : groqBuiltInWeb && search
-          ? "Groq built-in browser_search is active for this turn, so the `getAnimeNote` tool is disabled. If the user asks to read saved notes, tell them to turn off Web or switch Groq web search to Firecrawl in Settings."
-          : "";
+        : "";
 
       // Spoiler status
       const spoilerBlock = spoilerFree
@@ -244,12 +270,14 @@ ${topTags ? `- Favorite Tags: ${topTags}\n` : ""}- Library: ${completed} complet
         .filter(Boolean)
         .join("\n\n");
 
+      const history: ChatTurn[] = next.map((m) => ({
+        role: m.role,
+        parts: m.parts ?? [{ text: m.text ?? "" }],
+        ...(m.steps ? { steps: m.steps } : {}),
+      }));
+
       const res = await chatGemini(
-        next.map((m) => ({
-          role: m.role,
-          parts: m.parts ?? [{ text: m.text }],
-          ...(m.steps ? { steps: m.steps } : {}),
-        })),
+        includeNotes ? history : history.map(redactNotes),
         {
           system,
           search,
@@ -298,11 +326,11 @@ ${topTags ? `- Favorite Tags: ${topTags}\n` : ""}- Library: ${completed} complet
           ) : null}
         </div>
         <div className="flex flex-wrap items-center gap-1.5">
-          {notesContext ? (
+          {notesContext || (allowNoteFetching && notes.length > 0) ? (
             <Toggle
               active={includeNotes}
               onClick={toggleNotes}
-              label={includeNotes ? "Note on" : "Note off"}
+              label={includeNotes ? "Notes on" : "Notes off"}
               icon={NotebookPen}
             />
           ) : null}
