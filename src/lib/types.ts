@@ -260,20 +260,33 @@ export type FontOption =
   | "agravepro"
   | "playfair";
 
+export type AiProvider = "gemini" | "groq" | "custom";
+
+export type GroqSearchProvider = "browser_search" | "firecrawl";
+
 export type Settings = {
   geminiKey: string;
   model: string;
   anilistUser: string;
   spoilerFree: boolean;
   theme: "light" | "dark";
-  /** preset id used while in light mode */
   lightTheme: string;
-  /** preset id used while in dark mode */
   darkTheme: string;
   font?: FontOption;
+  aiProvider?: AiProvider;
+  geminiGrounding?: boolean;
+  groqKey?: string;
+  groqModel?: string;
+  groqSearchProvider?: GroqSearchProvider;
+  firecrawlKey?: string;
+  customEndpoint?: string;
+  customApiKey?: string;
+  customModel?: string;
 };
 
 export const DEFAULT_GEMINI_MODEL = "gemini-helium";
+
+export const DEFAULT_GROQ_MODEL = "openai/gpt-oss-120b";
 
 export const DEFAULT_SETTINGS: Settings = {
   geminiKey: "",
@@ -284,6 +297,15 @@ export const DEFAULT_SETTINGS: Settings = {
   lightTheme: "paper",
   darkTheme: "umi",
   font: "default",
+  aiProvider: "gemini",
+  geminiGrounding: false,
+  groqKey: "",
+  groqModel: DEFAULT_GROQ_MODEL,
+  groqSearchProvider: "browser_search",
+  firecrawlKey: "",
+  customEndpoint: "",
+  customApiKey: "",
+  customModel: "",
 };
 
 export const GEMINI_MODELS = [
@@ -291,6 +313,56 @@ export const GEMINI_MODELS = [
   "gemini-3.5-flash-lite",
   "gemini-4-hydrogen",
 ];
+
+export const GROQ_MODELS = [
+  "openai/gpt-oss-120b",
+  "openai/gpt-oss-20b",
+  "llama-3.3-70b-versatile",
+  "llama-3.1-8b-instant",
+];
+
+export const GROQ_BROWSER_SEARCH_MODELS = new Set([
+  "openai/gpt-oss-120b",
+  "openai/gpt-oss-20b",
+  "openai/gpt-oss-safeguard-20b",
+]);
+
+export function normalizeAiProvider(value?: string | null): AiProvider {
+  if (value === "groq" || value === "custom") return value;
+  return "gemini";
+}
+
+export function normalizeGroqSearchProvider(
+  value?: string | null,
+): GroqSearchProvider {
+  return value === "firecrawl" ? "firecrawl" : "browser_search";
+}
+
+export function normalizeGroqModel(model?: string | null): string {
+  const cleaned = (model ?? "").trim();
+  if (!cleaned || cleaned.toLowerCase().startsWith("groq/compound")) {
+    return DEFAULT_GROQ_MODEL;
+  }
+  return cleaned;
+}
+
+export function normalizeCustomEndpoint(raw?: string | null): string {
+  const cleaned = (raw ?? "").trim().replace(/\/+$/, "");
+  if (!cleaned) return "";
+  let parsed: URL;
+  try {
+    parsed = new URL(cleaned);
+  } catch {
+    throw new Error("Invalid custom API endpoint URL.");
+  }
+  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+    throw new Error("Custom API endpoint must start with http:// or https://.");
+  }
+  const normalized = parsed.toString().replace(/\/+$/, "");
+  return normalized.endsWith("/chat/completions")
+    ? normalized
+    : `${normalized}/chat/completions`;
+}
 
 export const PAID_ONLY_GEMINI_MODELS = new Set([
   "gemini-4-carbon",

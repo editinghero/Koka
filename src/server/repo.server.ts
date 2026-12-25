@@ -26,7 +26,7 @@ export type StoredUser = {
 };
 
 export type SettingsRow = {
-  gemini_key: string; // encrypted at rest
+  gemini_key: string;
   model: string;
   anilist_user: string;
   spoiler_free: number;
@@ -35,6 +35,15 @@ export type SettingsRow = {
   dark_theme: string;
   font: string;
   media_mode: string;
+  ai_provider: string;
+  gemini_grounding: number;
+  groq_key: string;
+  groq_model: string;
+  groq_search_provider: string;
+  firecrawl_key: string;
+  custom_endpoint: string;
+  custom_api_key: string;
+  custom_model: string;
 };
 
 export type ImportLogRow = {
@@ -55,6 +64,15 @@ export const DEFAULT_SETTINGS_ROW: SettingsRow = {
   dark_theme: "umi",
   font: "default",
   media_mode: "ANIME",
+  ai_provider: "gemini",
+  gemini_grounding: 0,
+  groq_key: "",
+  groq_model: "openai/gpt-oss-120b",
+  groq_search_provider: "browser_search",
+  firecrawl_key: "",
+  custom_endpoint: "",
+  custom_api_key: "",
+  custom_model: "",
 };
 
 export type Repo = {
@@ -133,6 +151,15 @@ const SCHEMA = [
      dark_theme TEXT NOT NULL DEFAULT 'umi',
      font TEXT NOT NULL DEFAULT 'default',
      media_mode TEXT NOT NULL DEFAULT 'ANIME',
+     ai_provider TEXT NOT NULL DEFAULT 'gemini',
+     gemini_grounding INTEGER NOT NULL DEFAULT 0,
+     groq_key TEXT NOT NULL DEFAULT '',
+     groq_model TEXT NOT NULL DEFAULT 'openai/gpt-oss-120b',
+     groq_search_provider TEXT NOT NULL DEFAULT 'browser_search',
+     firecrawl_key TEXT NOT NULL DEFAULT '',
+     custom_endpoint TEXT NOT NULL DEFAULT '',
+     custom_api_key TEXT NOT NULL DEFAULT '',
+     custom_model TEXT NOT NULL DEFAULT '',
      updated_at INTEGER
    )`,
   `CREATE TABLE IF NOT EXISTS library_entries (
@@ -251,8 +278,22 @@ async function ensureSchema(db: D1Database) {
         "ALTER TABLE settings ADD COLUMN font TEXT NOT NULL DEFAULT 'default'",
       )
       .run();
-  } catch {
-    /* column already exists */
+  } catch {}
+  const extraSettingsColumns = [
+    "ALTER TABLE settings ADD COLUMN ai_provider TEXT NOT NULL DEFAULT 'gemini'",
+    "ALTER TABLE settings ADD COLUMN gemini_grounding INTEGER NOT NULL DEFAULT 0",
+    "ALTER TABLE settings ADD COLUMN groq_key TEXT NOT NULL DEFAULT ''",
+    "ALTER TABLE settings ADD COLUMN groq_model TEXT NOT NULL DEFAULT 'openai/gpt-oss-120b'",
+    "ALTER TABLE settings ADD COLUMN groq_search_provider TEXT NOT NULL DEFAULT 'browser_search'",
+    "ALTER TABLE settings ADD COLUMN firecrawl_key TEXT NOT NULL DEFAULT ''",
+    "ALTER TABLE settings ADD COLUMN custom_endpoint TEXT NOT NULL DEFAULT ''",
+    "ALTER TABLE settings ADD COLUMN custom_api_key TEXT NOT NULL DEFAULT ''",
+    "ALTER TABLE settings ADD COLUMN custom_model TEXT NOT NULL DEFAULT ''",
+  ];
+  for (const sql of extraSettingsColumns) {
+    try {
+      await db.prepare(sql).run();
+    } catch {}
   }
   schemaReady = true;
 }
@@ -317,14 +358,29 @@ function d1Repo(db: D1Database): Repo {
       await ready();
       await db
         .prepare(
-          `INSERT INTO settings (user_id, gemini_key, model, anilist_user, spoiler_free, theme, light_theme, dark_theme, font, media_mode, updated_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+          `INSERT INTO settings (
+             user_id, gemini_key, model, anilist_user, spoiler_free, theme,
+             light_theme, dark_theme, font, media_mode, ai_provider,
+             gemini_grounding, groq_key, groq_model, groq_search_provider,
+             firecrawl_key, custom_endpoint, custom_api_key, custom_model,
+             updated_at
+           )
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
            ON CONFLICT(user_id) DO UPDATE SET
              gemini_key = excluded.gemini_key, model = excluded.model,
              anilist_user = excluded.anilist_user, spoiler_free = excluded.spoiler_free,
              theme = excluded.theme, light_theme = excluded.light_theme,
              dark_theme = excluded.dark_theme, font = excluded.font,
              media_mode = excluded.media_mode,
+             ai_provider = excluded.ai_provider,
+             gemini_grounding = excluded.gemini_grounding,
+             groq_key = excluded.groq_key,
+             groq_model = excluded.groq_model,
+             groq_search_provider = excluded.groq_search_provider,
+             firecrawl_key = excluded.firecrawl_key,
+             custom_endpoint = excluded.custom_endpoint,
+             custom_api_key = excluded.custom_api_key,
+             custom_model = excluded.custom_model,
              updated_at = excluded.updated_at`,
         )
         .bind(
@@ -338,6 +394,15 @@ function d1Repo(db: D1Database): Repo {
           row.dark_theme,
           row.font ?? "default",
           row.media_mode,
+          row.ai_provider ?? "gemini",
+          row.gemini_grounding ?? 0,
+          row.groq_key ?? "",
+          row.groq_model ?? "openai/gpt-oss-120b",
+          row.groq_search_provider ?? "browser_search",
+          row.firecrawl_key ?? "",
+          row.custom_endpoint ?? "",
+          row.custom_api_key ?? "",
+          row.custom_model ?? "",
           Date.now(),
         )
         .run();

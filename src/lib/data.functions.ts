@@ -1,6 +1,10 @@
 import { createServerFn } from "@tanstack/react-start";
 import {
+  normalizeAiProvider,
+  normalizeCustomEndpoint,
   normalizeGeminiModel,
+  normalizeGroqModel,
+  normalizeGroqSearchProvider,
   type FontOption,
   type LibraryEntry,
   type MediaType,
@@ -57,6 +61,17 @@ export const getBootstrap = createServerFn({ method: "GET" }).handler(
         lightTheme: row.light_theme,
         darkTheme: row.dark_theme,
         font: (row.font as FontOption) || "default",
+        aiProvider: normalizeAiProvider(row.ai_provider),
+        geminiGrounding: row.gemini_grounding === 1,
+        groqKey: row.groq_key ? "••••••••" : "",
+        groqModel: normalizeGroqModel(row.groq_model),
+        groqSearchProvider: normalizeGroqSearchProvider(
+          row.groq_search_provider,
+        ),
+        firecrawlKey: row.firecrawl_key ? "••••••••" : "",
+        customEndpoint: row.custom_endpoint ?? "",
+        customApiKey: row.custom_api_key ? "••••••••" : "",
+        customModel: row.custom_model ?? "",
       },
       mode: row.media_mode === "MANGA" ? "MANGA" : "ANIME",
       library,
@@ -76,16 +91,31 @@ export const saveSettings = createServerFn({ method: "POST" })
     const user = await requireUser();
     const repo = getRepo();
     const existing = await repo.getSettings(user.id);
-    let keyToSave = existing.gemini_key;
-    const incomingKey = data.settings.geminiKey?.trim();
-    if (incomingKey && incomingKey !== "••••••••") {
-      keyToSave = await encryptValue(incomingKey);
-    } else if (incomingKey === "") {
-      keyToSave = "";
+    const resolveSecret = async (
+      incoming: string | undefined,
+      current: string,
+    ) => {
+      if (incoming === undefined) return current;
+      const trimmed = incoming.trim();
+      if (trimmed === "••••••••") return current;
+      if (!trimmed) return "";
+      return encryptValue(trimmed);
+    };
+
+    const [geminiKey, groqKey, firecrawlKey, customApiKey] = await Promise.all([
+      resolveSecret(data.settings.geminiKey, existing.gemini_key),
+      resolveSecret(data.settings.groqKey, existing.groq_key ?? ""),
+      resolveSecret(data.settings.firecrawlKey, existing.firecrawl_key ?? ""),
+      resolveSecret(data.settings.customApiKey, existing.custom_api_key ?? ""),
+    ]);
+
+    const rawCustomEndpoint = (data.settings.customEndpoint ?? "").trim();
+    if (rawCustomEndpoint) {
+      normalizeCustomEndpoint(rawCustomEndpoint);
     }
 
     await repo.saveSettings(user.id, {
-      gemini_key: keyToSave,
+      gemini_key: geminiKey,
       model: normalizeGeminiModel(data.settings.model),
       anilist_user: data.settings.anilistUser ?? "",
       spoiler_free: data.settings.spoilerFree ? 1 : 0,
@@ -94,6 +124,30 @@ export const saveSettings = createServerFn({ method: "POST" })
       dark_theme: data.settings.darkTheme,
       font: data.settings.font ?? "default",
       media_mode: data.mode === "MANGA" ? "MANGA" : "ANIME",
+      ai_provider: normalizeAiProvider(
+        data.settings.aiProvider ?? existing.ai_provider,
+      ),
+      gemini_grounding:
+        (data.settings.geminiGrounding ?? existing.gemini_grounding === 1)
+          ? 1
+          : 0,
+      groq_key: groqKey,
+      groq_model: normalizeGroqModel(
+        data.settings.groqModel ?? existing.groq_model,
+      ),
+      groq_search_provider: normalizeGroqSearchProvider(
+        data.settings.groqSearchProvider ?? existing.groq_search_provider,
+      ),
+      firecrawl_key: firecrawlKey,
+      custom_endpoint:
+        data.settings.customEndpoint !== undefined
+          ? rawCustomEndpoint
+          : (existing.custom_endpoint ?? ""),
+      custom_api_key: customApiKey,
+      custom_model:
+        data.settings.customModel !== undefined
+          ? data.settings.customModel.trim()
+          : (existing.custom_model ?? ""),
     });
     return { ok: true };
   });
@@ -228,6 +282,228 @@ export const listGeminiModelsServer = createServerFn({ method: "GET" }).handler(
             !name.includes("image") &&
             !name.includes("video"),
         );
+    } catch {
+      return [];
+    }
+  },
+);
+
+export const callOpenAiCompatibleServer = createServerFn({ method: "POST" })
+  .inputValidator(
+    (data: {
+      provider: "groq" | "custom";
+      body: Record<string, unknown>;
+      endpoint?: string;
+    }) => data,
+  )
+  .handler(async ({ data }) => {
+    const { currentUser } = await import("@/server/session.server");
+    const { getRepo } = await import("@/server/repo.server");
+    const { decryptValue } = await import("@/server/crypto.server");
+    const { envVar } = await import("@/server/runtime.server");
+
+    let apiKey = "";
+    let endpoint = "";
+    const user = await currentUser();
+    const settings = user ? await getRepo().getSettings(user.id) : null;
+
+    if (data.provider === "groq") {
+      endpoint = "https://api.groq.com/openai/v1/chat/completions";
+      if (settings?.groq_key) {
+        apiKey = await decryptValue(settings.groq_key);
+      }
+      if (!apiKey) {
+        apiKey = envVar("GROQ_API_KEY") ?? "";
+      }
+      if (!apiKey) {
+        throw new Error(
+          "No Groq API key configured. Add one in Settings to use Groq.",
+        );
+      }
+    } else {
+      const rawEndpoint =
+        data.endpoint?.trim() || settings?.custom_endpoint?.trim() || "";
+      if (!rawEndpoint) {
+        throw new Error(
+          "No custom API endpoint configured. Add one in Settings.",
+        );
+      }
+      endpoint = normalizeCustomEndpoint(rawEndpoint);
+      if (settings?.custom_api_key) {
+        apiKey = await decryptValue(settings.custom_api_key);
+      }
+    }
+
+    const headers: Record<string, string> = {
+      "Content-Type": "application/json",
+    };
+    if (apiKey) {
+      headers["Authorization"] = `Bearer ${apiKey}`;
+    }
+
+    const res = await fetch(endpoint, {
+      method: "POST",
+      headers,
+      body: JSON.stringify(data.body),
+    });
+
+    const rawText = await res.text();
+    let json: { error?: { message?: string } | string; message?: string } = {};
+    if (rawText) {
+      try {
+        json = JSON.parse(rawText) as {
+          error?: { message?: string } | string;
+          message?: string;
+        };
+      } catch {
+        if (!res.ok) {
+          throw new Error(`AI provider error ${res.status}`);
+        }
+        throw new Error("AI provider returned an invalid response.");
+      }
+    }
+    if (!res.ok) {
+      const errMsg =
+        typeof json.error === "string"
+          ? json.error
+          : (json.error?.message ?? json.message ?? `AI provider error ${res.status}`);
+      throw new Error(errMsg);
+    }
+    return json;
+  });
+
+export const firecrawlSearchServer = createServerFn({ method: "POST" })
+  .inputValidator((data: { query: string; limit?: number }) => data)
+  .handler(
+    async ({
+      data,
+    }): Promise<{
+      results: { title: string; url: string; description: string }[];
+    }> => {
+      const { currentUser } = await import("@/server/session.server");
+      const { getRepo } = await import("@/server/repo.server");
+      const { decryptValue } = await import("@/server/crypto.server");
+      const { envVar } = await import("@/server/runtime.server");
+
+      let apiKey = "";
+      const user = await currentUser();
+      if (user) {
+        const settings = await getRepo().getSettings(user.id);
+        if (settings.firecrawl_key) {
+          apiKey = await decryptValue(settings.firecrawl_key);
+        }
+      }
+      if (!apiKey) {
+        apiKey = envVar("FIRECRAWL_API_KEY") ?? "";
+      }
+      if (!apiKey) {
+        throw new Error(
+          "No Firecrawl API key configured. Add one in Settings to enable Firecrawl web search.",
+        );
+      }
+
+      const query = data.query.trim();
+      if (!query) {
+        return { results: [] };
+      }
+
+      const res = await fetch("https://api.firecrawl.dev/v2/search", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          Authorization: `Bearer ${apiKey}`,
+        },
+        body: JSON.stringify({
+          query,
+          limit: Math.min(Math.max(data.limit ?? 5, 1), 8),
+          sources: [{ type: "web" }],
+        }),
+      });
+
+      const rawText = await res.text();
+      let json: {
+        error?: string;
+        data?:
+          | Array<{
+              url?: string;
+              title?: string;
+              description?: string;
+              highlights?: string[];
+            }>
+          | {
+              web?: Array<{
+                url?: string;
+                title?: string;
+                description?: string;
+                highlights?: string[];
+              }>;
+            };
+      } = {};
+      if (rawText) {
+        try {
+          json = JSON.parse(rawText) as typeof json;
+        } catch {
+          throw new Error(`Firecrawl error ${res.status}`);
+        }
+      }
+      if (!res.ok) {
+        throw new Error(json.error ?? `Firecrawl error ${res.status}`);
+      }
+      const list = Array.isArray(json.data)
+        ? json.data
+        : Array.isArray(json.data?.web)
+          ? json.data.web
+          : [];
+      const results = list
+        .filter((item) => typeof item.url === "string" && item.url.trim())
+        .map((item) => ({
+          url: item.url!.trim(),
+          title: (item.title ?? "").trim() || item.url!.trim(),
+          description: (
+            item.highlights?.[0] ??
+            item.description ??
+            ""
+          ).trim(),
+        }));
+      return { results };
+    },
+  );
+
+export const listGroqModelsServer = createServerFn({ method: "GET" }).handler(
+  async (): Promise<string[]> => {
+    const { currentUser } = await import("@/server/session.server");
+    const { getRepo } = await import("@/server/repo.server");
+    const { decryptValue } = await import("@/server/crypto.server");
+    const { envVar } = await import("@/server/runtime.server");
+
+    let apiKey = "";
+    const user = await currentUser();
+    if (user) {
+      const settings = await getRepo().getSettings(user.id);
+      if (settings.groq_key) {
+        apiKey = await decryptValue(settings.groq_key);
+      }
+    }
+    if (!apiKey) {
+      apiKey = envVar("GROQ_API_KEY") ?? "";
+    }
+    if (!apiKey) return [];
+
+    try {
+      const res = await fetch("https://api.groq.com/openai/v1/models", {
+        headers: { Authorization: `Bearer ${apiKey}` },
+      });
+      if (!res.ok) return [];
+      const rawText = await res.text();
+      if (!rawText) return [];
+      const data = JSON.parse(rawText) as {
+        data?: Array<{ id?: string; active?: boolean }>;
+      };
+      const excluded = /(whisper|tts|audio|guard|prompt-guard|compound)/i;
+      return (data.data ?? [])
+        .filter((m) => m.active !== false && typeof m.id === "string")
+        .map((m) => m.id!)
+        .filter((id) => !excluded.test(id));
     } catch {
       return [];
     }

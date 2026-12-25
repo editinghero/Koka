@@ -90,13 +90,25 @@ export function ChatPanel({
   const [noteInjected, setNoteInjected] = useState(false);
   const scroller = useRef<HTMLDivElement>(null);
 
+  const groqBuiltInWeb =
+    settings.aiProvider === "groq" &&
+    (settings.groqSearchProvider ?? "browser_search") === "browser_search";
+
   const toggleNotes = useCallback(() => {
-    setIncludeNotes((prev) => !prev);
-  }, []);
+    setIncludeNotes((prev) => {
+      const next = !prev;
+      if (next && groqBuiltInWeb) setSearch(false);
+      return next;
+    });
+  }, [groqBuiltInWeb]);
 
   const toggleSearch = useCallback(() => {
-    setSearch((prev) => !prev);
-  }, []);
+    setSearch((prev) => {
+      const next = !prev;
+      if (next && groqBuiltInWeb) setIncludeNotes(false);
+      return next;
+    });
+  }, [groqBuiltInWeb]);
 
   // Load chat history from localStorage after client hydration or when animeId changes
   useEffect(() => {
@@ -209,9 +221,12 @@ ${topTags ? `- Favorite Tags: ${topTags}\n` : ""}- Library: ${completed} complet
         setNoteInjected(true);
       }
 
-      const notesInstruction = allowNoteFetching
+      const canFetchNotes = allowNoteFetching && !(groqBuiltInWeb && search);
+      const notesInstruction = canFetchNotes
         ? "The `getAnimeNote` tool is active. Call `getAnimeNote` whenever the user asks about their personal notes, thoughts, or ratings on any anime or manga."
-        : "";
+        : groqBuiltInWeb && search
+          ? "Groq built-in browser_search is active for this turn, so the `getAnimeNote` tool is disabled. If the user asks to read saved notes, tell them to turn off Web or switch Groq web search to Firecrawl in Settings."
+          : "";
 
       // Spoiler status
       const spoilerBlock = spoilerFree
@@ -238,7 +253,7 @@ ${topTags ? `- Favorite Tags: ${topTags}\n` : ""}- Library: ${completed} complet
         {
           system,
           search,
-          ...(allowNoteFetching ? { getAnimeNote } : {}),
+          ...(canFetchNotes ? { getAnimeNote } : {}),
         },
       );
 
@@ -338,7 +353,7 @@ ${topTags ? `- Favorite Tags: ${topTags}\n` : ""}- Library: ${completed} complet
               <div key={i} className="max-w-full text-[13px]">
                 {m.searchFallback ? (
                   <p className="mb-1.5 text-[11px] text-muted-foreground">
-                    Web search quota is unavailable on this plan — answered without live web results.
+                    Web search is unavailable with the current settings — answered without live web results.
                   </p>
                 ) : null}
                 <Markdown copyAnimeTitles>{m.text ?? ""}</Markdown>

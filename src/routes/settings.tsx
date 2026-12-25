@@ -27,9 +27,18 @@ import {
 import {
   clearLibraryAndNotes,
   listGeminiModelsServer,
+  listGroqModelsServer,
 } from "@/lib/data.functions";
 import { clearPin, hasPin, lockNow, setPin } from "@/lib/pin";
-import { GEMINI_MODELS, normalizeTags } from "@/lib/types";
+import {
+  GEMINI_MODELS,
+  GROQ_MODELS,
+  normalizeAiProvider,
+  normalizeGroqModel,
+  normalizeGroqSearchProvider,
+  normalizeTags,
+  type AiProvider,
+} from "@/lib/types";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -67,8 +76,13 @@ function SettingsPage() {
   const { setNotes } = useNotes();
   const [show, setShow] = useState(false);
   const [clearing, setClearing] = useState(false);
+  const [showGroqKey, setShowGroqKey] = useState(false);
+  const [showFirecrawlKey, setShowFirecrawlKey] = useState(false);
+  const [showCustomKey, setShowCustomKey] = useState(false);
   const [liveModels, setLiveModels] = useState<string[]>([]);
   const [loadingModels, setLoadingModels] = useState(false);
+  const [liveGroqModels, setLiveGroqModels] = useState<string[]>([]);
+  const [loadingGroqModels, setLoadingGroqModels] = useState(false);
 
   useEffect(() => {
     if (!section && !highlight) return;
@@ -112,10 +126,33 @@ function SettingsPage() {
       .finally(() => setLoadingModels(false));
   }, [settings.geminiKey]);
 
+  useEffect(() => {
+    setLoadingGroqModels(true);
+    listGroqModelsServer()
+      .then((models) => {
+        if (models && models.length > 0) {
+          setLiveGroqModels(models);
+        }
+      })
+      .catch(() => {})
+      .finally(() => setLoadingGroqModels(false));
+  }, [settings.groqKey]);
+
   const availableModels = useMemo(
     () => Array.from(new Set([...GEMINI_MODELS, ...liveModels])),
     [liveModels],
   );
+
+  const availableGroqModels = useMemo(
+    () => Array.from(new Set([...GROQ_MODELS, ...liveGroqModels])),
+    [liveGroqModels],
+  );
+
+  const aiProvider = normalizeAiProvider(settings.aiProvider);
+  const groqSearchProvider = normalizeGroqSearchProvider(
+    settings.groqSearchProvider,
+  );
+  const groqModel = normalizeGroqModel(settings.groqModel);
 
   return (
     <>
@@ -160,90 +197,383 @@ function SettingsPage() {
           data-settings-section="gemini-ai"
           className="panel p-5"
         >
-          <h2 className="font-display text-sm font-semibold">Gemini AI</h2>
+          <h2 className="font-display text-sm font-semibold">AI Provider</h2>
           <p className="mt-1 text-xs text-muted-foreground">
-            AI features call Google Gemini directly from your browser with your
-            own key. It is stored encrypted in your account and never shared.
+            Choose Gemini, Groq, or any OpenAI-compatible API. Keys are stored
+            encrypted in your account and never shared.
           </p>
 
           <div className="mt-4 space-y-4">
             <div className="space-y-2">
-              <Label htmlFor="key">API key</Label>
-              <div className="flex gap-2">
-                <Input
-                  id="key"
-                  type={show ? "text" : "password"}
-                  value={settings.geminiKey}
-                  onChange={(e) => update({ geminiKey: e.target.value })}
-                  placeholder="AIza…"
-                  autoComplete="off"
-                />
-                <Button
-                  variant="outline"
-                  size="icon"
-                  onClick={() => setShow((s) => !s)}
-                  aria-label="Toggle key visibility"
-                >
-                  {show ? (
-                    <EyeOff className="h-4 w-4" />
-                  ) : (
-                    <Eye className="h-4 w-4" />
-                  )}
-                </Button>
+              <Label>Provider</Label>
+              <div className="grid grid-cols-3 gap-2">
+                {(
+                  [
+                    ["gemini", "Gemini"],
+                    ["groq", "Groq"],
+                    ["custom", "Custom"],
+                  ] as const
+                ).map(([value, label]) => (
+                  <button
+                    key={value}
+                    type="button"
+                    onClick={() => update({ aiProvider: value as AiProvider })}
+                    className={
+                      aiProvider === value
+                        ? "rounded-lg border border-primary bg-primary px-3 py-2 text-sm font-medium text-primary-foreground"
+                        : "rounded-lg border border-border bg-surface px-3 py-2 text-sm text-muted-foreground hover:border-primary/50 hover:text-foreground"
+                    }
+                  >
+                    {label}
+                  </button>
+                ))}
               </div>
-              <a
-                href="https://aistudio.google.com/app/apikey"
-                target="_blank"
-                rel="noreferrer"
-                className="inline-flex items-center gap-1 text-xs text-primary hover:underline"
-              >
-                Get a key from Google AI Studio{" "}
-                <ExternalLink className="h-3 w-3" />
-              </a>
             </div>
 
-            <div className="space-y-2">
-              <div className="flex items-center justify-between">
-                <Label htmlFor="model">Model</Label>
-                {loadingModels && (
-                  <span className="text-[11px] text-muted-foreground animate-pulse">
-                    Refreshing models…
-                  </span>
-                )}
-              </div>
-              <select
-                id="model"
-                value={
-                  availableModels.includes(settings.model)
-                    ? settings.model
-                    : "__custom"
-                }
-                onChange={(e) =>
-                  update({
-                    model: e.target.value === "__custom" ? "" : e.target.value,
-                  })
-                }
-                className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm"
-              >
-                {availableModels.map((m) => (
-                  <option key={m} value={m}>
-                    {m}
-                  </option>
-                ))}
-                <option value="__custom">Custom model ID…</option>
-              </select>
-              {!availableModels.includes(settings.model) ? (
-                <Input
-                  value={settings.model}
-                  onChange={(e) => update({ model: e.target.value })}
-                  placeholder="e.g. gemini-helium"
-                />
-              ) : null}
-              <p className="text-xs text-muted-foreground">
-                Free-tier models are listed. Google Search grounding is used
-                automatically for news and web-backed answers.
-              </p>
-            </div>
+            {aiProvider === "gemini" ? (
+              <>
+                <div className="space-y-2">
+                  <Label htmlFor="key">Gemini API key</Label>
+                  <div className="flex gap-2">
+                    <Input
+                      id="key"
+                      type={show ? "text" : "password"}
+                      value={settings.geminiKey}
+                      onChange={(e) => update({ geminiKey: e.target.value })}
+                      placeholder="AIza…"
+                      autoComplete="off"
+                    />
+                    <Button
+                      variant="outline"
+                      size="icon"
+                      onClick={() => setShow((s) => !s)}
+                      aria-label="Toggle key visibility"
+                    >
+                      {show ? (
+                        <EyeOff className="h-4 w-4" />
+                      ) : (
+                        <Eye className="h-4 w-4" />
+                      )}
+                    </Button>
+                  </div>
+                  <a
+                    href="https://aistudio.google.com/app/apikey"
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1 text-xs text-primary hover:underline"
+                  >
+                    Get a key from Google AI Studio{" "}
+                    <ExternalLink className="h-3 w-3" />
+                  </a>
+                </div>
+
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between">
+                    <Label htmlFor="model">Model</Label>
+                    {loadingModels && (
+                      <span className="text-[11px] text-muted-foreground animate-pulse">
+                        Refreshing models…
+                      </span>
+                    )}
+                  </div>
+                  <select
+                    id="model"
+                    value={
+                      availableModels.includes(settings.model)
+                        ? settings.model
+                        : "__custom"
+                    }
+                    onChange={(e) =>
+                      update({
+                        model:
+                          e.target.value === "__custom" ? "" : e.target.value,
+                      })
+                    }
+                    className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm"
+                  >
+                    {availableModels.map((m) => (
+                      <option key={m} value={m}>
+                        {m}
+                      </option>
+                    ))}
+                    <option value="__custom">Custom model ID…</option>
+                  </select>
+                  {!availableModels.includes(settings.model) ? (
+                    <Input
+                      value={settings.model}
+                      onChange={(e) => update({ model: e.target.value })}
+                      placeholder="e.g. gemini-helium"
+                    />
+                  ) : null}
+                  <p className="text-xs text-muted-foreground">
+                    Free-tier text models are listed by default.
+                  </p>
+                </div>
+
+                <div className="flex items-center justify-between rounded-lg border border-border p-3">
+                  <div className="pr-3">
+                    <p className="text-sm font-medium">
+                      Google Search grounding
+                    </p>
+                    <p className="text-xs text-muted-foreground">
+                      Requires a billing-enabled Gemini key. Leave off on the
+                      free plan to avoid quota errors.
+                    </p>
+                  </div>
+                  <Switch
+                    checked={settings.geminiGrounding === true}
+                    onCheckedChange={(v) => update({ geminiGrounding: v })}
+                  />
+                </div>
+              </>
+            ) : null}
+
+            {aiProvider === "groq" ? (
+              <>
+                <div className="space-y-2">
+                  <Label htmlFor="groq-key">Groq API key</Label>
+                  <div className="flex gap-2">
+                    <Input
+                      id="groq-key"
+                      type={showGroqKey ? "text" : "password"}
+                      value={settings.groqKey ?? ""}
+                      onChange={(e) => update({ groqKey: e.target.value })}
+                      placeholder="gsk_…"
+                      autoComplete="off"
+                    />
+                    <Button
+                      variant="outline"
+                      size="icon"
+                      onClick={() => setShowGroqKey((s) => !s)}
+                      aria-label="Toggle Groq key visibility"
+                    >
+                      {showGroqKey ? (
+                        <EyeOff className="h-4 w-4" />
+                      ) : (
+                        <Eye className="h-4 w-4" />
+                      )}
+                    </Button>
+                  </div>
+                  <a
+                    href="https://console.groq.com/keys"
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1 text-xs text-primary hover:underline"
+                  >
+                    Get a key from Groq Console{" "}
+                    <ExternalLink className="h-3 w-3" />
+                  </a>
+                </div>
+
+                <div className="space-y-2">
+                  <div className="flex items-center justify-between">
+                    <Label htmlFor="groq-model">Groq model</Label>
+                    {loadingGroqModels && (
+                      <span className="text-[11px] text-muted-foreground animate-pulse">
+                        Refreshing models…
+                      </span>
+                    )}
+                  </div>
+                  <select
+                    id="groq-model"
+                    value={
+                      availableGroqModels.includes(groqModel)
+                        ? groqModel
+                        : "__custom"
+                    }
+                    onChange={(e) =>
+                      update({
+                        groqModel:
+                          e.target.value === "__custom" ? "" : e.target.value,
+                      })
+                    }
+                    className="w-full rounded-lg border border-border bg-surface px-3 py-2 text-sm"
+                  >
+                    {availableGroqModels.map((m) => (
+                      <option key={m} value={m}>
+                        {m}
+                      </option>
+                    ))}
+                    <option value="__custom">Custom model ID…</option>
+                  </select>
+                  {!availableGroqModels.includes(groqModel) ? (
+                    <Input
+                      value={settings.groqModel ?? ""}
+                      onChange={(e) => update({ groqModel: e.target.value })}
+                      placeholder="e.g. openai/gpt-oss-120b"
+                    />
+                  ) : null}
+                </div>
+
+                <div className="space-y-2">
+                  <Label>Web search engine</Label>
+                  <div className="grid grid-cols-2 gap-2">
+                    {(
+                      [
+                        ["browser_search", "Groq built-in"],
+                        ["firecrawl", "Firecrawl"],
+                      ] as const
+                    ).map(([value, label]) => (
+                      <button
+                        key={value}
+                        type="button"
+                        onClick={() => update({ groqSearchProvider: value })}
+                        className={
+                          groqSearchProvider === value
+                            ? "rounded-lg border border-primary bg-primary px-3 py-2 text-sm font-medium text-primary-foreground"
+                            : "rounded-lg border border-border bg-surface px-3 py-2 text-sm text-muted-foreground hover:border-primary/50 hover:text-foreground"
+                        }
+                      >
+                        {label}
+                      </button>
+                    ))}
+                  </div>
+                  <p className="text-xs text-muted-foreground">
+                    {groqSearchProvider === "browser_search"
+                      ? "Uses browser_search on GPT-OSS models. In chat, Web and Notes cannot be enabled together in built-in mode."
+                      : "Runs as a tool call, so Web search and Notes work together in chat on any tool-capable model."}
+                  </p>
+                </div>
+
+                {groqSearchProvider === "firecrawl" ? (
+                  <div className="space-y-2">
+                    <Label htmlFor="groq-firecrawl-key">
+                      Firecrawl API key
+                    </Label>
+                    <div className="flex gap-2">
+                      <Input
+                        id="groq-firecrawl-key"
+                        type={showFirecrawlKey ? "text" : "password"}
+                        value={settings.firecrawlKey ?? ""}
+                        onChange={(e) =>
+                          update({ firecrawlKey: e.target.value })
+                        }
+                        placeholder="fc-…"
+                        autoComplete="off"
+                      />
+                      <Button
+                        variant="outline"
+                        size="icon"
+                        onClick={() => setShowFirecrawlKey((s) => !s)}
+                        aria-label="Toggle Firecrawl key visibility"
+                      >
+                        {showFirecrawlKey ? (
+                          <EyeOff className="h-4 w-4" />
+                        ) : (
+                          <Eye className="h-4 w-4" />
+                        )}
+                      </Button>
+                    </div>
+                    <a
+                      href="https://www.firecrawl.dev/app/api-keys"
+                      target="_blank"
+                      rel="noreferrer"
+                      className="inline-flex items-center gap-1 text-xs text-primary hover:underline"
+                    >
+                      Get a key from Firecrawl{" "}
+                      <ExternalLink className="h-3 w-3" />
+                    </a>
+                  </div>
+                ) : null}
+              </>
+            ) : null}
+
+            {aiProvider === "custom" ? (
+              <>
+                <div className="space-y-2">
+                  <Label htmlFor="custom-endpoint">API endpoint</Label>
+                  <Input
+                    id="custom-endpoint"
+                    value={settings.customEndpoint ?? ""}
+                    onChange={(e) => update({ customEndpoint: e.target.value })}
+                    placeholder="https://api.openai.com/v1"
+                    autoComplete="off"
+                  />
+                  <p className="text-xs text-muted-foreground">
+                    OpenAI-compatible base URL or full /chat/completions URL.
+                  </p>
+                </div>
+
+                <div className="space-y-2">
+                  <Label htmlFor="custom-key">API key</Label>
+                  <div className="flex gap-2">
+                    <Input
+                      id="custom-key"
+                      type={showCustomKey ? "text" : "password"}
+                      value={settings.customApiKey ?? ""}
+                      onChange={(e) => update({ customApiKey: e.target.value })}
+                      placeholder="Optional for local endpoints"
+                      autoComplete="off"
+                    />
+                    <Button
+                      variant="outline"
+                      size="icon"
+                      onClick={() => setShowCustomKey((s) => !s)}
+                      aria-label="Toggle custom key visibility"
+                    >
+                      {showCustomKey ? (
+                        <EyeOff className="h-4 w-4" />
+                      ) : (
+                        <Eye className="h-4 w-4" />
+                      )}
+                    </Button>
+                  </div>
+                </div>
+
+                <div className="space-y-2">
+                  <Label htmlFor="custom-model">Model ID</Label>
+                  <Input
+                    id="custom-model"
+                    value={settings.customModel ?? ""}
+                    onChange={(e) => update({ customModel: e.target.value })}
+                    placeholder="e.g. gpt-4o-mini"
+                    autoComplete="off"
+                  />
+                </div>
+
+                <div className="space-y-2">
+                  <Label htmlFor="custom-firecrawl-key">
+                    Firecrawl API key (web search)
+                  </Label>
+                  <div className="flex gap-2">
+                    <Input
+                      id="custom-firecrawl-key"
+                      type={showFirecrawlKey ? "text" : "password"}
+                      value={settings.firecrawlKey ?? ""}
+                      onChange={(e) => update({ firecrawlKey: e.target.value })}
+                      placeholder="fc-…"
+                      autoComplete="off"
+                    />
+                    <Button
+                      variant="outline"
+                      size="icon"
+                      onClick={() => setShowFirecrawlKey((s) => !s)}
+                      aria-label="Toggle Firecrawl key visibility"
+                    >
+                      {showFirecrawlKey ? (
+                        <EyeOff className="h-4 w-4" />
+                      ) : (
+                        <Eye className="h-4 w-4" />
+                      )}
+                    </Button>
+                  </div>
+                  <p className="text-xs text-muted-foreground">
+                    Used when Web search is turned on. Runs as a tool alongside
+                    Notes in chat.
+                  </p>
+                  <a
+                    href="https://www.firecrawl.dev/app/api-keys"
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1 text-xs text-primary hover:underline"
+                  >
+                    Get a key from Firecrawl{" "}
+                    <ExternalLink className="h-3 w-3" />
+                  </a>
+                </div>
+              </>
+            ) : null}
+
 
             <div className="flex items-center justify-between rounded-lg border border-border p-3">
               <div>

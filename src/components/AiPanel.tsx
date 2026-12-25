@@ -81,7 +81,7 @@ export function AiPanel({
         <div className="mt-4 border-t border-border pt-4">
           {searchFallback ? (
             <p className="mb-2 text-[11px] text-muted-foreground">
-              Web search quota is unavailable on this plan — answered without live web results.
+              Web search is unavailable with the current settings — answered without live web results.
             </p>
           ) : null}
           <Markdown copyAnimeTitles>{result}</Markdown>
