@@ -368,6 +368,42 @@
   animation: koka-page-enter 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
 }
 
+@keyframes koka-auth-enter {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 16px, 0) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes koka-auth-drift {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(18px, -14px, 0) scale(1.06);
+  }
+}
+
+.koka-auth-enter {
+  animation: koka-auth-enter 360ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.koka-auth-enter-delayed {
+  animation: koka-auth-enter 420ms cubic-bezier(0.22, 1, 0.36, 1) 70ms both;
+}
+
+.koka-auth-orb {
+  animation: koka-auth-drift 12s ease-in-out infinite;
+}
+
+.koka-auth-orb-alt {
+  animation: koka-auth-drift 15s ease-in-out infinite reverse;
+}
+
 .card-pressable:active,
 .anime-card-press:active,
 [data-card-press]:active,
@@ -1961,7 +1997,11 @@ button:not(:disabled):active,
     transition-duration: 120ms;
     transition-delay: 0ms;
   }
-  .koka-page-enter {
+  .koka-page-enter,
+  .koka-auth-enter,
+  .koka-auth-enter-delayed,
+  .koka-auth-orb,
+  .koka-auth-orb-alt {
     animation: none;
   }
 }
