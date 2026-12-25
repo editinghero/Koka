@@ -61,6 +61,8 @@ export function filterCreatorStaff(staff: MediaStaff[] | undefined): MediaStaff[
 
 function normalizeText(value: string): string {
   return value
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
     .normalize("NFKC")
     .toLowerCase()
     .replace(/[\u2018\u2019]/g, "'")
@@ -76,14 +78,15 @@ function escapeRegex(value: string): string {
 
 function expandNameVariants(name: string): string[] {
   const out = new Set<string>();
-  const trimmed = name.trim();
-  if (!trimmed) return [];
-  out.add(trimmed);
-  const parts = trimmed.split(/\s+/).filter(Boolean);
-  if (parts.length === 2 && !CJK_REGEX.test(trimmed)) {
+  const cleaned = name.replace(/\s*\([^)]*\)\s*/g, " ").replace(/\u3000/g, " ").trim();
+  if (!cleaned) return [];
+  out.add(cleaned);
+  const isCjk = CJK_REGEX.test(cleaned);
+  const parts = cleaned.split(/[\s\u30fb\u00b7]+/).filter(Boolean);
+  if (parts.length === 2 && !isCjk) {
     out.add(`${parts[1]} ${parts[0]}`);
   }
-  if (CJK_REGEX.test(trimmed) && parts.length > 1) {
+  if (isCjk && parts.length > 1) {
     out.add(parts.join(""));
   }
   return [...out];

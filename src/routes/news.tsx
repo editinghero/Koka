@@ -450,12 +450,8 @@ function NewsPage() {
               </div>
             </div>
 
-            <div
-              className={cn(
-                "space-y-2 border-t border-border/60 pt-3",
-                showSources ? "block" : "hidden sm:block",
-              )}
-            >
+            {showSources ? (
+            <div className="space-y-2 rounded-xl border border-border/80 bg-background/40 p-3">
               <div className="flex items-center justify-between text-xs text-muted-foreground">
                 <span className="font-medium text-foreground">RSS Sources</span>
                 <div className="flex gap-2">
@@ -533,6 +529,7 @@ function NewsPage() {
                   })}
               </div>
             </div>
+            ) : null}
 
             <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
               <div className="flex flex-wrap items-center gap-2">

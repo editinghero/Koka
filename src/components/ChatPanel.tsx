@@ -49,6 +49,41 @@ const BASE_SYSTEM =
   "When recommending or discussing titles from the wider medium or web whose numeric ID is not known, write the title in bold (e.g. **Title Name**) or with an AniList link if known, and do NOT use placeholder IDs like /anime/ID.";
 
 const NOTES_HIDDEN = "Notes are turned off.";
+const CHAT_PREFS_KEY = "koka:chat:prefs";
+
+type ChatPrefs = {
+  includeNotes: boolean;
+  spoilerFree: boolean;
+  search: boolean;
+};
+
+function readChatPrefs(fallbackSpoilerFree: boolean): ChatPrefs {
+  const defaults: ChatPrefs = {
+    includeNotes: false,
+    spoilerFree: fallbackSpoilerFree,
+    search: true,
+  };
+  if (typeof window === "undefined") return defaults;
+  try {
+    const raw = window.localStorage.getItem(CHAT_PREFS_KEY);
+    if (!raw) return defaults;
+    const parsed = JSON.parse(raw) as Partial<ChatPrefs>;
+    return {
+      includeNotes: typeof parsed.includeNotes === "boolean" ? parsed.includeNotes : defaults.includeNotes,
+      spoilerFree: typeof parsed.spoilerFree === "boolean" ? parsed.spoilerFree : defaults.spoilerFree,
+      search: typeof parsed.search === "boolean" ? parsed.search : defaults.search,
+    };
+  } catch {
+    return defaults;
+  }
+}
+
+function writeChatPrefs(prefs: ChatPrefs) {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(CHAT_PREFS_KEY, JSON.stringify(prefs));
+  } catch {}
+}
 
 function redactNotes(turn: ChatTurn): ChatTurn {
   if (turn.role !== "function") return turn;
@@ -129,10 +164,18 @@ export function ChatPanel({
   const { library } = useLibrary();
   const { notes } = useNotes();
   const [spoilerFree, setSpoilerFree] = useState(
-    defaultSpoilerFree && settings.spoilerFree,
+    () => readChatPrefs(defaultSpoilerFree && settings.spoilerFree).spoilerFree,
   );
-  const [search, setSearch] = useState(false);
-  const [includeNotes, setIncludeNotes] = useState(false);
+  const [search, setSearch] = useState(
+    () => readChatPrefs(defaultSpoilerFree && settings.spoilerFree).search,
+  );
+  const [includeNotes, setIncludeNotes] = useState(() => {
+    const prefs = readChatPrefs(defaultSpoilerFree && settings.spoilerFree);
+    const geminiOnly =
+      (settings.aiProvider ?? "gemini") === "gemini" &&
+      settings.geminiGrounding === true;
+    return geminiOnly && prefs.search ? false : prefs.includeNotes;
+  });
   const scroller = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const appliedInitialRef = useRef<string | undefined>(initialInput);
@@ -143,6 +186,10 @@ export function ChatPanel({
   const geminiGroundingOnly =
     (settings.aiProvider ?? "gemini") === "gemini" &&
     settings.geminiGrounding === true;
+
+  useEffect(() => {
+    writeChatPrefs({ includeNotes, spoilerFree, search });
+  }, [includeNotes, spoilerFree, search]);
 
   const toggleNotes = useCallback(() => {
     setIncludeNotes((prev) => {
@@ -355,36 +402,36 @@ ${topTags ? `- Favorite Tags: ${topTags}\n` : ""}- Library: ${completed} complet
 
   return (
     <section className={cn("panel flex flex-col p-4", className)}>
-      <div className="flex flex-wrap items-start justify-between gap-2">
-        {collapsible ? (
-          <button
-            type="button"
-            onClick={() => setCollapsed((prev) => !prev)}
-            className="flex flex-1 items-center justify-between gap-2 text-left"
-          >
-            <div>
-              <div className="flex items-center gap-2">
-                <h3 className="font-display text-sm font-semibold">{title}</h3>
-                {loading ? (
-                  <Loader2 className="h-3.5 w-3.5 animate-spin text-primary" />
-                ) : null}
-              </div>
-              {description ? (
-                <p className="mt-0.5 text-xs text-muted-foreground">
-                  {description}
-                </p>
+      {collapsible ? (
+        <button
+          type="button"
+          onClick={() => setCollapsed((prev) => !prev)}
+          className="flex w-full flex-nowrap items-center justify-between gap-3 text-left"
+        >
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center gap-2">
+              <h3 className="font-display text-sm font-semibold">{title}</h3>
+              {loading ? (
+                <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin text-primary" />
               ) : null}
             </div>
-            <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-border text-muted-foreground">
-              {collapsed ? (
-                <ChevronDown className="h-4 w-4" />
-              ) : (
-                <ChevronUp className="h-4 w-4" />
-              )}
-            </span>
-          </button>
-        ) : (
-          <div>
+            {description ? (
+              <p className="mt-0.5 text-xs text-muted-foreground">
+                {description}
+              </p>
+            ) : null}
+          </div>
+          <span className="ml-auto inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-border text-muted-foreground">
+            {collapsed ? (
+              <ChevronDown className="h-4 w-4" />
+            ) : (
+              <ChevronUp className="h-4 w-4" />
+            )}
+          </span>
+        </button>
+      ) : (
+        <div className="flex flex-wrap items-start justify-between gap-2">
+          <div className="min-w-0">
             <h3 className="font-display text-sm font-semibold">{title}</h3>
             {description ? (
               <p className="mt-0.5 text-xs text-muted-foreground">
@@ -392,8 +439,6 @@ ${topTags ? `- Favorite Tags: ${topTags}\n` : ""}- Library: ${completed} complet
               </p>
             ) : null}
           </div>
-        )}
-        {!collapsed ? (
           <div className="flex flex-wrap items-center gap-1.5">
             {notesContext || (allowNoteFetching && notes.length > 0) ? (
               <Toggle
@@ -424,8 +469,41 @@ ${topTags ? `- Favorite Tags: ${topTags}\n` : ""}- Library: ${completed} complet
               />
             ) : null}
           </div>
-        ) : null}
-      </div>
+        </div>
+      )}
+
+      {collapsible && !collapsed ? (
+        <div className="mt-3 flex flex-wrap items-center gap-1.5 border-t border-border/60 pt-3">
+          {notesContext || (allowNoteFetching && notes.length > 0) ? (
+            <Toggle
+              active={includeNotes}
+              onClick={toggleNotes}
+              label={includeNotes ? "Notes on" : "Notes off"}
+              icon={NotebookPen}
+            />
+          ) : null}
+          <Toggle
+            active={spoilerFree}
+            onClick={() => setSpoilerFree((s) => !s)}
+            label={spoilerFree ? "Spoiler-free" : "Spoilers on"}
+            icon={spoilerFree ? ShieldCheck : ShieldOff}
+          />
+          <Toggle
+            active={search}
+            onClick={toggleSearch}
+            label="Web"
+            icon={Globe}
+          />
+          {messages.length ? (
+            <Toggle
+              active={false}
+              onClick={handleClear}
+              label="Clear chat"
+              icon={Trash2}
+            />
+          ) : null}
+        </div>
+      ) : null}
 
       {!collapsed ? (
         <>

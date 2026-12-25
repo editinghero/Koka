@@ -1,6 +1,8 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 import {
+  ChevronDown,
+  ChevronUp,
   ExternalLink,
   Eye,
   EyeOff,
@@ -69,8 +71,74 @@ export const Route = createFileRoute("/settings")({
   component: SettingsPage,
 });
 
+function readSectionOpen(key: string, fallback = false): boolean {
+  if (typeof window === "undefined") return fallback;
+  try {
+    const raw = window.localStorage.getItem(`koka:settings:section:${key}`);
+    if (raw === null) return fallback;
+    return raw === "1";
+  } catch {
+    return fallback;
+  }
+}
+
+function writeSectionOpen(key: string, open: boolean) {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.setItem(`koka:settings:section:${key}`, open ? "1" : "0");
+  } catch {}
+}
+
+function CollapsibleSectionHeader({
+  title,
+  description,
+  open,
+  onToggle,
+}: {
+  title: string;
+  description: string;
+  open: boolean;
+  onToggle: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onToggle}
+      className="flex w-full flex-nowrap items-center justify-between gap-3 text-left"
+    >
+      <div className="min-w-0 flex-1">
+        <h2 className="font-display text-sm font-semibold">{title}</h2>
+        <p className="mt-1 text-xs text-muted-foreground">{description}</p>
+      </div>
+      <span className="ml-auto inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-border text-muted-foreground">
+        {open ? (
+          <ChevronUp className="h-4 w-4" />
+        ) : (
+          <ChevronDown className="h-4 w-4" />
+        )}
+      </span>
+    </button>
+  );
+}
+
 function SettingsPage() {
   const { section, highlight } = Route.useSearch();
+  const [appearanceOpen, setAppearanceOpen] = useState(() =>
+    section === "appearance" ? true : readSectionOpen("appearance", false),
+  );
+  const [aiOpen, setAiOpen] = useState(() =>
+    section === "gemini-ai" ? true : readSectionOpen("gemini-ai", false),
+  );
+
+  useEffect(() => {
+    if (section === "appearance") {
+      setAppearanceOpen(true);
+      writeSectionOpen("appearance", true);
+    } else if (section === "gemini-ai") {
+      setAiOpen(true);
+      writeSectionOpen("gemini-ai", true);
+    }
+  }, [section]);
   const { settings, update } = useSettings();
   const { setLibrary } = useLibrary();
   const { setNotes } = useNotes();
@@ -167,12 +235,21 @@ function SettingsPage() {
           data-settings-section="appearance"
           className="panel p-5"
         >
-          <h2 className="font-display text-sm font-semibold">Appearance</h2>
-          <p className="mt-1 text-xs text-muted-foreground">
-            Typography and palette presets. Light palettes follow the seasons; dark
-            palettes stay deep and calm.
-          </p>
+          <CollapsibleSectionHeader
+            title="Appearance"
+            description="Typography and palette presets. Light palettes follow the seasons; dark palettes stay deep and calm."
+            open={appearanceOpen}
+            onToggle={() =>
+              setAppearanceOpen((prev) => {
+                const next = !prev;
+                writeSectionOpen("appearance", next);
+                return next;
+              })
+            }
+          />
 
+          {appearanceOpen ? (
+          <>
           <div
             data-testid="topbar-logo-settings-hint"
             className="mt-4 flex items-center gap-3 rounded-lg border border-border px-3 py-2.5"
@@ -190,6 +267,8 @@ function SettingsPage() {
           </div>
 
           <AppearanceControls />
+          </>
+          ) : null}
         </section>
 
         <section
@@ -197,12 +276,20 @@ function SettingsPage() {
           data-settings-section="gemini-ai"
           className="panel p-5"
         >
-          <h2 className="font-display text-sm font-semibold">AI Provider</h2>
-          <p className="mt-1 text-xs text-muted-foreground">
-            Choose Gemini, Groq, or any OpenAI-compatible API. Keys are stored
-            encrypted in your account and never shared.
-          </p>
+          <CollapsibleSectionHeader
+            title="AI Provider"
+            description="Choose Gemini, Groq, or any OpenAI-compatible API. Keys are stored encrypted in your account and never shared."
+            open={aiOpen}
+            onToggle={() =>
+              setAiOpen((prev) => {
+                const next = !prev;
+                writeSectionOpen("gemini-ai", next);
+                return next;
+              })
+            }
+          />
 
+          {aiOpen ? (
           <div className="mt-4 space-y-4">
             <div className="space-y-2">
               <Label>Provider</Label>
@@ -615,9 +702,10 @@ function SettingsPage() {
               </Button>
             </div>
           </div>
+          ) : null}
         </section>
 
-        <AccountSection />
+        <AccountSection section={section} />
         <TagManagerSection />
         <PinSection />
 
@@ -663,8 +751,17 @@ function SettingsPage() {
   );
 }
 
-function AccountSection() {
+function AccountSection({ section }: { section?: string | undefined }) {
   const { user, reload } = useSession();
+  const [open, setOpen] = useState(() =>
+    section === "account" ? true : readSectionOpen("account", false),
+  );
+  useEffect(() => {
+    if (section === "account") {
+      setOpen(true);
+      writeSectionOpen("account", true);
+    }
+  }, [section]);
   const [name, setName] = useState(user?.name ?? "");
   const [current, setCurrent] = useState("");
   const [next, setNext] = useState("");
@@ -681,13 +778,21 @@ function AccountSection() {
       data-settings-section="account"
       className="panel p-5"
     >
-      <h2 className="font-display text-sm font-semibold">Account</h2>
-      <p className="mt-1 text-xs text-muted-foreground">
-        Signed in as{" "}
-        <span className="text-foreground">{user?.email ?? "—"}</span>. Email
-        addresses can't be changed.
-      </p>
+      <CollapsibleSectionHeader
+        title="Account"
+        description={`Signed in as ${user?.email ?? "—"}. Email addresses can't be changed.`}
+        open={open}
+        onToggle={() =>
+          setOpen((prev) => {
+            const next = !prev;
+            writeSectionOpen("account", next);
+            return next;
+          })
+        }
+      />
 
+      {open ? (
+      <>
       <div className="mt-4 grid gap-4 sm:grid-cols-2">
         <div className="space-y-2">
           <Label htmlFor="profile-name">Display name</Label>
@@ -786,6 +891,8 @@ function AccountSection() {
       >
         <LogOut className="h-3.5 w-3.5" /> Sign out
       </Button>
+      </>
+      ) : null}
     </section>
   );
 }

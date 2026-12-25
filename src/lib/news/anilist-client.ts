@@ -92,6 +92,7 @@ export async function fetchStaffWorksClient(
       items.push({
         id: `anilist:${creator.id}:${node.id}`,
         provider: "anilist",
+        mediaId: node.id,
         creatorName: creator.name,
         title:
           node.title?.userPreferred ||

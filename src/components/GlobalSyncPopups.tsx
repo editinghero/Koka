@@ -8,6 +8,7 @@ import {
   RefreshCw,
 } from "lucide-react";
 import { AniListOAuthSyncDialog } from "@/components/AniListOAuthSyncDialog";
+import { CreatorUpdatesDialog } from "@/components/CreatorUpdatesDialog";
 import { SyncReviewDialog } from "@/components/SyncReviewDialog";
 import {
   setAniListSyncDialogOpen,
@@ -57,6 +58,7 @@ export function GlobalSyncPopups() {
         />
       ) : null}
       <AniListOAuthSyncDialog />
+      <CreatorUpdatesDialog />
       {showImportPill || showOAuthPill || visibleChatJobs.length > 0 ? (
         <div className="fixed right-4 bottom-20 z-40 flex flex-col items-end gap-2 md:bottom-5">
           {visibleChatJobs.map((job) => (

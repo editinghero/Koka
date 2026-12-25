@@ -5,6 +5,8 @@ import {
   ArrowLeft,
   BarChart3,
   Check,
+  ChevronDown,
+  ChevronUp,
   Download,
   Edit3,
   ExternalLink,
@@ -24,9 +26,8 @@ import {
 import { toast } from "sonner";
 import { Cover, countdown } from "@/components/AnimeCard";
 import { ChatPanel } from "@/components/ChatPanel";
-import { CreatorUpdatesDialog } from "@/components/CreatorUpdatesDialog";
+import { openCreatorPopup } from "@/lib/creator-popup-manager";
 import { filterCreatorStaff } from "@/lib/news/match";
-import type { MediaStaff } from "@/lib/types";
 import { CommunityPlatformIcon } from "@/components/CommunityPopup";
 import { NoteEditor } from "@/components/NoteEditor";
 import { exportAnimeAsHtml } from "@/lib/export-anime-html";
@@ -140,7 +141,15 @@ function AnimeDetail() {
   const note = notes.find((n) => n.animeId === animeId);
   const entry = library.find((e) => e.media.id === animeId);
   const [isEditing, setIsEditing] = useState(false);
-  const [selectedCreator, setSelectedCreator] = useState<MediaStaff | null>(null);
+  const [recsOpen, setRecsOpen] = useState(() => {
+    if (typeof window === "undefined") return true;
+    try {
+      const saved = window.localStorage.getItem("koka:ui:recommendations-open");
+      return saved === null ? true : saved === "1";
+    } catch {
+      return true;
+    }
+  });
   const [backNav, setBackNav] = useState({
     label: "Back to library",
     to: "/library",
@@ -1164,15 +1173,37 @@ function AnimeDetail() {
 
       {/* Recommendations Section */}
       {media.recommendations && media.recommendations.length > 0 ? (
-        <div className="panel mt-6 p-4 sm:p-5 space-y-4">
-          <div className="flex items-center gap-2 text-sm font-semibold text-foreground">
-            <Sparkles className="h-4 w-4 text-primary" />
-            <span>Recommendations</span>
-            <span className="text-xs text-muted-foreground font-normal">
-              ({media.recommendations.length})
+        <div className="panel mt-6 p-4 sm:p-5">
+          <button
+            type="button"
+            onClick={() =>
+              setRecsOpen((prev) => {
+                const next = !prev;
+                try {
+                  window.localStorage.setItem("koka:ui:recommendations-open", next ? "1" : "0");
+                } catch {}
+                return next;
+              })
+            }
+            className="flex w-full items-center justify-between gap-2 text-left text-sm font-semibold text-foreground"
+          >
+            <div className="flex items-center gap-2">
+              <Sparkles className="h-4 w-4 text-primary" />
+              <span>Recommendations</span>
+              <span className="text-xs font-normal text-muted-foreground">
+                ({media.recommendations.length})
+              </span>
+            </div>
+            <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-md border border-border text-muted-foreground">
+              {recsOpen ? (
+                <ChevronUp className="h-4 w-4" />
+              ) : (
+                <ChevronDown className="h-4 w-4" />
+              )}
             </span>
-          </div>
-          <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
+          </button>
+          {recsOpen ? (
+          <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5">
             {media.recommendations.map((rec) => {
               const isManga = rec.type === "MANGA";
               return (
@@ -1224,6 +1255,7 @@ function AnimeDetail() {
               );
             })}
           </div>
+          ) : null}
         </div>
       ) : null}
 
@@ -1279,7 +1311,14 @@ function AnimeDetail() {
                   </a>
                   <button
                     type="button"
-                    onClick={() => setSelectedCreator(person)}
+                    onClick={() =>
+                      openCreatorPopup({
+                        mediaId: media.id,
+                        mediaTitle: media.title,
+                        mediaYear: media.seasonYear ?? null,
+                        creator: person,
+                      })
+                    }
                     aria-label={`Check content for ${person.name}`}
                     className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-border bg-background px-2.5 py-1.5 text-[11px] font-medium text-foreground transition-colors hover:border-primary hover:text-primary"
                   >
@@ -1289,16 +1328,7 @@ function AnimeDetail() {
                 </div>
               ))}
             </div>
-            <CreatorUpdatesDialog
-              open={selectedCreator !== null}
-              onOpenChange={(isOpen) => {
-                if (!isOpen) setSelectedCreator(null);
-              }}
-              mediaId={media.id}
-              mediaTitle={media.title}
-              mediaYear={media.seasonYear ?? null}
-              creator={selectedCreator}
-            />
+
           </div>
         );
       })()}
