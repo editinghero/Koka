@@ -9,6 +9,7 @@ import {
   Edit3,
   ExternalLink,
   Minus,
+  PenTool,
   Play,
   Plus,
   RefreshCw,
@@ -21,8 +22,9 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { Cover, countdown } from "@/components/AnimeCard";
-import { AiPanel } from "@/components/AiPanel";
 import { ChatPanel } from "@/components/ChatPanel";
+import { CreatorUpdatesDialog } from "@/components/CreatorUpdatesDialog";
+import { filterCreatorStaff } from "@/lib/news/match";
 import { CommunityPlatformIcon } from "@/components/CommunityPopup";
 import { NoteEditor } from "@/components/NoteEditor";
 import { exportAnimeAsHtml } from "@/lib/export-anime-html";
@@ -136,6 +138,7 @@ function AnimeDetail() {
   const note = notes.find((n) => n.animeId === animeId);
   const entry = library.find((e) => e.media.id === animeId);
   const [isEditing, setIsEditing] = useState(false);
+  const [creatorDialogOpen, setCreatorDialogOpen] = useState(false);
   const [backNav, setBackNav] = useState({
     label: "Back to library",
     to: "/library",
@@ -1222,6 +1225,77 @@ function AnimeDetail() {
         </div>
       ) : null}
 
+      {(() => {
+        const creators = filterCreatorStaff(media.staff);
+        if (!creators.length) return null;
+        return (
+          <div className="panel mt-6 p-4 sm:p-5 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2 text-sm font-semibold text-foreground">
+                <PenTool className="h-4 w-4 text-primary" />
+                <span>Staff</span>
+                <span className="text-xs font-normal text-muted-foreground">
+                  ({creators.length})
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setCreatorDialogOpen(true)}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-surface px-3 py-1.5 text-xs font-medium text-foreground transition-colors hover:border-primary hover:text-primary"
+              >
+                <Sparkles className="h-3.5 w-3.5 text-primary" />
+                <span>Check for author/artist new content</span>
+              </button>
+            </div>
+            <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+              {creators.map((person) => (
+                <a
+                  key={`${person.id}:${person.role}`}
+                  href={person.id > 0 ? `https://anilist.co/staff/${person.id}` : undefined}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="flex items-center gap-3 rounded-xl border border-border/60 bg-surface/60 p-2.5 transition-colors hover:border-primary/40"
+                >
+                  {person.image ? (
+                    <img
+                      src={person.image}
+                      alt={person.name}
+                      loading="lazy"
+                      className="h-12 w-10 shrink-0 rounded-md object-cover bg-secondary"
+                    />
+                  ) : (
+                    <div className="flex h-12 w-10 shrink-0 items-center justify-center rounded-md bg-secondary text-muted-foreground">
+                      <PenTool className="h-4 w-4" />
+                    </div>
+                  )}
+                  <div className="min-w-0">
+                    <p className="truncate text-xs font-semibold text-foreground">
+                      {person.name}
+                    </p>
+                    {person.native ? (
+                      <p className="truncate text-[11px] text-muted-foreground">
+                        {person.native}
+                      </p>
+                    ) : null}
+                    <p className="truncate text-[11px] text-primary">
+                      {person.role}
+                    </p>
+                  </div>
+                </a>
+              ))}
+            </div>
+            <CreatorUpdatesDialog
+              open={creatorDialogOpen}
+              onOpenChange={setCreatorDialogOpen}
+              mediaId={media.id}
+              mediaTitle={media.title}
+              mediaYear={media.seasonYear ?? null}
+              creators={creators}
+            />
+          </div>
+        );
+      })()}
+
       {/* Community Panel on Anime Detail Page */}
       {(() => {
         const mediaCommunities = getCommunitiesForMedia(
@@ -1336,8 +1410,10 @@ function AnimeDetail() {
       <div className="mt-6">
         <ChatPanel
           animeId={media.id}
+          routePath={`/anime/${media.id}`}
+          jobLabel={media.title}
           title={`Ask about ${media.title}`}
-          description="Toggle spoilers on when you want the full picture, or toggle notes to include your personal notes."
+          description="Click prompts below to add them to the message box, combine them, and click Send."
           compact
           allowNoteFetching
           notesContext={note?.body}
@@ -1366,67 +1442,32 @@ User Started: ${entry?.startedAt || "Not set"}. User Completed: ${
               ? "How does the anime adaptation compare?"
               : "How faithful is it to the source?",
             `What should I ${copy.verb} after this?`,
+            {
+              label: "Similar titles",
+              prompt: `What to ${copy.verb} if you liked "${media.title}" (from across all ${copy.nounPlural} & web)?`,
+            },
+            {
+              label: mode === "MANGA" ? "Reading guide" : "Watch guide",
+              prompt:
+                mode === "MANGA"
+                  ? `Reading guide for "${media.title}": reading order, arcs, volumes, and where the anime catches up.`
+                  : `Watch guide for "${media.title}": order, adaptations, filler, and where the season ends.`,
+            },
+            {
+              label: "Latest news",
+              prompt: `Latest news and recent announcements about "${media.title}".`,
+            },
+            {
+              label: "Spoiler-free plot summary",
+              prompt: `Spoiler-free plot summary of "${media.title}" (premise, tone, and setting only).`,
+            },
+            {
+              label: "Story recap",
+              prompt: `Spoiler-free story recap of "${media.title}" up to ${copy.unit} ${progress}/${total ?? "?"}.`,
+            },
           ]}
         />
       </div>
-
-      <div className="mt-6 grid gap-4 lg:grid-cols-2">
-        <AiPanel
-          title="Where was I? (AI Story Recap)"
-          description={`Spoiler-free recap strictly up to your progress (${progress}/${total ?? "?"} ${copy.unit}).`}
-          label="Generate Recap"
-          search
-          spoilerFree
-          prompt={() =>
-            `The user is currently at ${copy.noun} progress ${progress}/${total ?? "?"} ${copy.unit} for "${media.title}". Provide a concise 3-4 sentence story recap of key events that occurred up to ${copy.unit} ${progress}. CRITICAL: Do NOT spoil anything beyond ${copy.unit} ${progress}. Keep it clean and spoiler-free.`
-          }
-        />
-        <AiPanel
-          title="Spoiler-free plot summary"
-          description="Premise, tone and setting only — no characters, no twists."
-          label="Summarise"
-          search
-          prompt={() =>
-            `Write a spoiler-free markdown summary of the ${copy.noun} "${media.title}" (${media.seasonYear ?? ""}). Sections: Premise (3-4 sentences), Tone & style, Themes, Who it's for. Do not name or describe any characters. Do not reveal any plot developments beyond the opening setup.`
-          }
-        />
-        <AiPanel
-          title="Latest news"
-          description="Recent announcements about this title."
-          label="Fetch news"
-          search
-          strictSearch
-          spoilerFree={false}
-          prompt={() =>
-            `Search the web for news from the last 30 days about the ${copy.noun} "${media.title}". Return short markdown bullets with bold dates. If there is nothing, say so plainly.`
-          }
-        />
-        <AiPanel
-          title={mode === "MANGA" ? "Reading guide" : "Watch guide"}
-          description={
-            mode === "MANGA"
-              ? "Reading order, arcs, volumes and where the anime catches up."
-              : "Order, adaptations, filler and where the season ends."
-          }
-          label="Build guide"
-          search
-          prompt={() =>
-            mode === "MANGA"
-              ? `Create an accurate, spoiler-free reading guide for the manga "${media.title}" (${media.volumes ? `${media.volumes} volumes` : ""}, ${media.chapters ? `${media.chapters} chapters` : ""}, status: ${media.airingStatus ?? "unknown"}). Search and verify real-world publication history. Include recommended reading order, canon spin-offs (if any), arc/volume milestones, and where any anime adaptation begins or ends. Markdown table where helpful. Do not hallucinate non-existent sequels. No plot spoilers.`
-              : `Create an accurate, spoiler-free watch guide for the anime "${media.title}" (Format: ${media.format ?? "TV"}, Episodes: ${total ?? "unknown"}, Release Year: ${media.seasonYear ?? "unknown"}, Status: ${media.airingStatus ?? "unknown"}). CRITICAL: Search and verify the exact real-world franchise history. If this title has only 1 season or is standalone, state clearly that it is a single-season / standalone release and do NOT fabricate extra seasons. If multiple seasons, movies, or OVAs officially exist, provide the chronological vs release watch order, filler episodes to skip, and source material continuation. Markdown table where helpful. No plot spoilers.`
-          }
-        />
-        <AiPanel
-          title="Similar titles"
-          description={`What to ${copy.verb} if you liked this (from across all anime & web).`}
-          label="Find similar"
-          search
-          prompt={() =>
-            `Recommend 5 standout ${copy.nounPlural} from across the entire anime/manga universe and web (explore beyond any specific list — include both well-known classics and hidden gems) that share similar themes, tone, vibe, or plot premise with "${media.title}" (genres: ${media.genres?.join(", ") || "unknown"}). For each recommendation, provide the title in bold (e.g. **Title**) and a 1-2 sentence spoiler-free explanation of why fans of "${media.title}" will enjoy it.`
-          }
-        />
-      </div>
-
 
       <div className="mt-6">
         <h2 className="mb-3 font-display text-lg font-semibold">Your notes</h2>

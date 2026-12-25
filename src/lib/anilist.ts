@@ -52,7 +52,7 @@ const MEDIA_FIELDS = `
   relations { edges { relationType node { id type title { userPreferred romaji english } coverImage { medium large } format status } } }
   recommendations(perPage: 10, sort: [RATING_DESC]) { nodes { mediaRecommendation { id type title { userPreferred romaji english } coverImage { medium large } format averageScore } } }
   characters(perPage: 12, sort: [ROLE, RELEVANCE]) { edges { role node { id name { full native } image { large medium } } } }
-  staff(perPage: 8) { edges { role node { id name { full native } image { large medium } } } }
+  staff(perPage: 25) { edges { role node { id name { full native } image { large medium } } } }
   rankings {
     id
     rank
@@ -223,6 +223,7 @@ export function normalizeMedia(m: RawMedia): AnimeMedia {
         id: e.node?.id ?? 0,
         role: e.role,
         name: e.node?.name?.full || e.node?.name?.native || "Unknown",
+        native: e.node?.name?.native ?? null,
         image: e.node?.image?.large || e.node?.image?.medium || null,
       })) ?? [],
     externalLinks:

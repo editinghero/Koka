@@ -1,11 +1,13 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import {
-  ExternalLink,
-  RefreshCw,
-  SlidersHorizontal,
   AlertCircle,
   Clock,
+  ExternalLink,
+  RefreshCw,
+  Search,
+  SlidersHorizontal,
   Sparkles,
+  X,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import {
@@ -13,16 +15,17 @@ import {
   NEWS_SOURCES,
   getSourceById,
 } from "@/lib/news/sources";
-import { useLiveNews } from "@/lib/news/useLiveNews";
+import { INITIAL_NEWS_COUNT, PAGE_SIZE, useLiveNews } from "@/lib/news/useLiveNews";
+import { filterArticlesByDateAndSources } from "@/lib/news/match";
 import type { NewsArticle } from "@/lib/news/types";
 import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 
-function formatRelativeTime(dateStr: string): string {
+export function formatNewsRelativeTime(dateStr: string): string {
   try {
     const timestamp = new Date(dateStr).getTime();
-    if (isNaN(timestamp)) return "";
+    if (Number.isNaN(timestamp)) return "";
     const diffSec = Math.floor((Date.now() - timestamp) / 1000);
-
     if (diffSec < 60) return "just now";
     const diffMin = Math.floor(diffSec / 60);
     if (diffMin < 60) return `${diffMin}m ago`;
@@ -31,7 +34,6 @@ function formatRelativeTime(dateStr: string): string {
     const diffDays = Math.floor(diffHours / 24);
     if (diffDays === 1) return "yesterday";
     if (diffDays < 14) return `${diffDays}d ago`;
-
     return new Date(dateStr).toLocaleDateString(undefined, {
       month: "short",
       day: "numeric",
@@ -41,9 +43,15 @@ function formatRelativeTime(dateStr: string): string {
   }
 }
 
-function NewsCard({ article }: { article: NewsArticle }) {
+export function NewsArticleCard({
+  article,
+  matchedLabels,
+}: {
+  article: NewsArticle;
+  matchedLabels?: string[];
+}) {
   const [imageError, setImageError] = useState(false);
-  const timeAgo = formatRelativeTime(article.publishedAt);
+  const timeAgo = formatNewsRelativeTime(article.publishedAt);
   const isAdult = getSourceById(article.sourceId)?.adult === true;
   const hasImage = Boolean(article.imageUrl) && !imageError;
 
@@ -61,6 +69,19 @@ function NewsCard({ article }: { article: NewsArticle }) {
               onError={() => setImageError(true)}
               className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.02]"
             />
+          </div>
+        ) : null}
+
+        {matchedLabels && matchedLabels.length > 0 ? (
+          <div className="flex flex-wrap gap-1">
+            {matchedLabels.map((label) => (
+              <span
+                key={label}
+                className="rounded-md border border-primary/40 bg-primary/10 px-1.5 py-0.5 text-[10px] font-medium text-primary"
+              >
+                {label}
+              </span>
+            ))}
           </div>
         ) : null}
 
@@ -115,12 +136,12 @@ function NewsCard({ article }: { article: NewsArticle }) {
         ) : null}
       </div>
 
-      <div className="mt-4 pt-3 border-t border-border/60 flex items-center justify-between text-xs text-muted-foreground">
+      <div className="mt-4 flex items-center justify-between border-t border-border/60 pt-3 text-xs text-muted-foreground">
         <a
           href={article.url}
           target="_blank"
           rel="noopener noreferrer"
-          className="inline-flex items-center gap-1 text-xs font-medium text-muted-foreground hover:text-primary transition-colors"
+          className="inline-flex items-center gap-1 text-xs font-medium text-muted-foreground transition-colors hover:text-primary"
         >
           <span>Read original</span>
           <ExternalLink className="h-3 w-3" />
@@ -132,7 +153,7 @@ function NewsCard({ article }: { article: NewsArticle }) {
 
 function NewsSkeleton() {
   return (
-    <div className="panel space-y-3 p-4 animate-pulse">
+    <div className="panel animate-pulse space-y-3 p-4">
       <div className="aspect-video w-full rounded-lg bg-secondary/70" />
       <div className="h-3 w-1/3 rounded bg-secondary/70" />
       <div className="h-5 w-4/5 rounded bg-secondary/70" />
@@ -142,12 +163,26 @@ function NewsSkeleton() {
   );
 }
 
-export function LiveNewsFeed() {
+export function LiveNewsFeed({
+  newsState,
+  searchQuery,
+  onSearchQueryChange,
+  fromDate,
+  toDate,
+  hideSourceSelector = false,
+}: {
+  newsState?: ReturnType<typeof useLiveNews>;
+  searchQuery?: string;
+  onSearchQueryChange?: (q: string) => void;
+  fromDate?: string;
+  toDate?: string;
+  hideSourceSelector?: boolean;
+}) {
+  const internalState = useLiveNews();
+  const state = newsState ?? internalState;
   const {
     selectedSources,
-    visibleArticles,
-    totalCount,
-    hasMore,
+    articles,
     isLoading,
     isRefreshing,
     error,
@@ -156,25 +191,43 @@ export function LiveNewsFeed() {
     toggleSource,
     selectAllSources,
     refreshNews,
-    showMore,
-  } = useLiveNews();
+  } = state;
 
   const [showSourceSelector, setShowSourceSelector] = useState(false);
+  const [internalQuery, setInternalQuery] = useState("");
+  const [limit, setLimit] = useState(INITIAL_NEWS_COUNT);
 
-  const updatedTimeStr = lastUpdated ? formatRelativeTime(new Date(lastUpdated).toISOString()) : null;
+  const query = searchQuery ?? internalQuery;
+  const setQuery = onSearchQueryChange ?? setInternalQuery;
+
+  const filteredArticles = useMemo(
+    () =>
+      filterArticlesByDateAndSources(articles, {
+        ...(fromDate ? { from: fromDate } : {}),
+        ...(toDate ? { to: toDate } : {}),
+        sourceIds: selectedSources,
+        ...(query.trim() ? { query } : {}),
+      }),
+    [articles, fromDate, toDate, selectedSources, query],
+  );
+
+  const visibleArticles = filteredArticles.slice(0, limit);
+  const hasMore = limit < filteredArticles.length;
+  const updatedTimeStr = lastUpdated
+    ? formatNewsRelativeTime(new Date(lastUpdated).toISOString())
+    : null;
 
   return (
     <section className="mt-8 space-y-4">
-      {/* Section Header */}
       <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <div className="flex items-center gap-2">
             <h2 className="font-display text-lg font-semibold">
               Latest Anime News
             </h2>
-            {totalCount > 0 ? (
+            {filteredArticles.length > 0 ? (
               <span className="rounded-full bg-secondary px-2 py-0.5 text-xs text-muted-foreground">
-                {totalCount}
+                {filteredArticles.length}
               </span>
             ) : null}
           </div>
@@ -184,23 +237,24 @@ export function LiveNewsFeed() {
           </p>
         </div>
 
-        {/* Sync/Refresh text button matching Home AniList sync */}
         <div className="flex items-center gap-3">
-          <button
-            type="button"
-            onClick={() => setShowSourceSelector((prev) => !prev)}
-            className="flex items-center gap-1.5 text-xs text-muted-foreground hover:text-primary transition-colors"
-            title="Filter news sources"
-          >
-            <SlidersHorizontal className="h-3.5 w-3.5" />
-            <span>Sources ({selectedSources.length})</span>
-          </button>
+          {!hideSourceSelector ? (
+            <button
+              type="button"
+              onClick={() => setShowSourceSelector((prev) => !prev)}
+              className="flex items-center gap-1.5 text-xs text-muted-foreground transition-colors hover:text-primary"
+              title="Filter news sources"
+            >
+              <SlidersHorizontal className="h-3.5 w-3.5" />
+              <span>Sources ({selectedSources.length})</span>
+            </button>
+          ) : null}
 
           <button
             type="button"
             onClick={() => void refreshNews()}
             disabled={isRefreshing}
-            className="flex items-center gap-1.5 text-xs text-muted-foreground hover:text-primary transition-colors disabled:opacity-50"
+            className="flex items-center gap-1.5 text-xs text-muted-foreground transition-colors hover:text-primary disabled:opacity-50"
             title="Refresh news from selected sources"
           >
             <RefreshCw
@@ -214,100 +268,133 @@ export function LiveNewsFeed() {
         </div>
       </div>
 
-      {/* Source Selection Pill Bar */}
-      <div
-        className={cn(
-          "transition-all duration-200",
-          showSourceSelector ? "block" : "hidden sm:block",
-        )}
-      >
-        <div className="panel p-3 space-y-2">
-          <div className="flex items-center justify-between text-xs text-muted-foreground pb-1">
-            <span className="font-medium text-foreground">Select Networks:</span>
-            <div className="flex gap-2">
-              <button
-                type="button"
-                onClick={() =>
-                  selectAllSources([
-                    // 18+ sources stay opt-in: keep only the ones already chosen.
-                    ...NEWS_SOURCES.filter((s) => !s.adult).map((s) => s.id),
-                    ...selectedSources.filter((id) => ADULT_SOURCE_IDS.includes(id)),
-                  ])
-                }
-                className="text-[11px] text-muted-foreground hover:text-primary transition-colors"
-              >
-                Select all
-              </button>
-              <span>·</span>
-              <button
-                type="button"
-                onClick={() =>
-                  selectAllSources(
-                    NEWS_SOURCES.filter((s) => s.defaultEnabled).map((s) => s.id),
-                  )
-                }
-                className="text-[11px] text-muted-foreground hover:text-primary transition-colors"
-              >
-                Reset default
-              </button>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-none">
-            {[...NEWS_SOURCES]
-              .sort(
-                (a, b) =>
-                  Number(!!a.adult) - Number(!!b.adult) || a.priority - b.priority,
-              )
-              .map((source) => {
-              const isSelected = selectedSources.includes(source.id);
-              const isFailed = failedSources.includes(source.id);
-              const isAdult = source.adult === true;
-
-              return (
-                <button
-                  key={source.id}
-                  type="button"
-                  onClick={() => toggleSource(source.id)}
-                  title={source.description}
-                  className={cn(
-                    "shrink-0 rounded-full border px-3 py-1 text-xs transition-colors whitespace-nowrap flex items-center gap-1.5",
-                    isSelected
-                      ? isAdult
-                        ? "border-destructive bg-destructive text-destructive-foreground font-medium shadow-xs"
-                        : "border-primary bg-primary text-primary-foreground font-medium shadow-xs"
-                      : isAdult
-                        ? "border-destructive/40 text-destructive/90 hover:border-destructive hover:bg-destructive/10"
-                        : "border-border text-muted-foreground hover:text-foreground hover:border-primary/50",
-                  )}
-                >
-                  <span>{source.name}</span>
-                  {isAdult ? (
-                    <span className="text-[9px] font-bold opacity-90">18+</span>
-                  ) : null}
-                  {isFailed ? (
-                    <span
-                      title="Source temporarily unavailable"
-                      className="inline-block h-1.5 w-1.5 rounded-full bg-amber-400"
-                    />
-                  ) : null}
-                </button>
-              );
-            })}
-          </div>
-
-          {failedSources.length > 0 ? (
-            <p className="text-[11px] text-amber-500/90 flex items-center gap-1 pt-1">
-              <AlertCircle className="h-3 w-3 shrink-0" />
-              <span>
-                {failedSources.length} source{failedSources.length > 1 ? "s" : ""} unavailable on last check ({failedSources.join(", ")}).
-              </span>
-            </p>
+      {onSearchQueryChange === undefined ? (
+        <div className="relative">
+          <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+          <Input
+            value={query}
+            onChange={(e) => {
+              setQuery(e.target.value);
+              setLimit(INITIAL_NEWS_COUNT);
+            }}
+            placeholder="Search posts..."
+            className="pl-9 pr-8"
+          />
+          {query ? (
+            <button
+              type="button"
+              onClick={() => setQuery("")}
+              aria-label="Clear search"
+              className="absolute top-1/2 right-2.5 -translate-y-1/2 text-muted-foreground hover:text-foreground"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
           ) : null}
         </div>
-      </div>
+      ) : null}
 
-      {/* Loading Skeleton */}
+      {!hideSourceSelector ? (
+        <div
+          className={cn(
+            "transition-all duration-200",
+            showSourceSelector ? "block" : "hidden sm:block",
+          )}
+        >
+          <div className="panel space-y-2 p-3">
+            <div className="flex items-center justify-between pb-1 text-xs text-muted-foreground">
+              <span className="font-medium text-foreground">Select Networks:</span>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={() =>
+                    selectAllSources([
+                      ...NEWS_SOURCES.filter((s) => !s.adult).map((s) => s.id),
+                      ...selectedSources.filter((id) =>
+                        ADULT_SOURCE_IDS.includes(id),
+                      ),
+                    ])
+                  }
+                  className="text-[11px] text-muted-foreground transition-colors hover:text-primary"
+                >
+                  Select all
+                </button>
+                <span>·</span>
+                <button
+                  type="button"
+                  onClick={() =>
+                    selectAllSources(
+                      NEWS_SOURCES.filter((s) => s.defaultEnabled).map(
+                        (s) => s.id,
+                      ),
+                    )
+                  }
+                  className="text-[11px] text-muted-foreground transition-colors hover:text-primary"
+                >
+                  Reset default
+                </button>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-none">
+              {[...NEWS_SOURCES]
+                .sort(
+                  (a, b) =>
+                    Number(!!a.adult) - Number(!!b.adult) ||
+                    a.priority - b.priority,
+                )
+                .map((source) => {
+                  const isSelected = selectedSources.includes(source.id);
+                  const isFailed = failedSources.includes(source.id);
+                  const isAdult = source.adult === true;
+
+                  return (
+                    <button
+                      key={source.id}
+                      type="button"
+                      onClick={() => toggleSource(source.id)}
+                      title={source.description}
+                      className={cn(
+                        "flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-full border px-3 py-1 text-xs transition-colors",
+                        isSelected
+                          ? isAdult
+                            ? "border-destructive bg-destructive font-medium text-destructive-foreground shadow-xs"
+                            : "border-primary bg-primary font-medium text-primary-foreground shadow-xs"
+                          : isAdult
+                            ? "border-destructive/40 text-destructive/90 hover:border-destructive hover:bg-destructive/10"
+                            : "border-border text-muted-foreground hover:border-primary/50 hover:text-foreground",
+                      )}
+                    >
+                      <span>{source.name}</span>
+                      {isAdult ? (
+                        <span className="text-[9px] font-bold opacity-90">
+                          18+
+                        </span>
+                      ) : null}
+                      {isFailed ? (
+                        <span
+                          title="Source temporarily unavailable"
+                          className="inline-block h-1.5 w-1.5 rounded-full bg-amber-400"
+                        />
+                      ) : null}
+                    </button>
+                  );
+                })}
+            </div>
+
+            {failedSources.length > 0 ? (
+              <p className="flex items-center gap-1 pt-1 text-[11px] text-amber-500/90">
+                <AlertCircle className="h-3 w-3 shrink-0" />
+                <span>
+                  {failedSources.length} source
+                  {failedSources.length > 1 ? "s" : ""} unavailable on last check (
+                  {failedSources.join(", ")}).
+                </span>
+              </p>
+            ) : null}
+          </div>
+        </div>
+      ) : null}
+
       {isLoading ? (
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {Array.from({ length: 6 }).map((_, i) => (
@@ -315,8 +402,7 @@ export function LiveNewsFeed() {
           ))}
         </div>
       ) : error && visibleArticles.length === 0 ? (
-        /* Error state when all fail */
-        <div className="panel p-8 text-center space-y-3">
+        <div className="panel space-y-3 p-8 text-center">
           <AlertCircle className="mx-auto h-8 w-8 text-destructive" />
           <h3 className="font-display text-base font-semibold">
             Unable to load news right now
@@ -332,60 +418,47 @@ export function LiveNewsFeed() {
               disabled={isRefreshing}
             >
               <RefreshCw
-                className={cn("mr-1.5 h-3.5 w-3.5", isRefreshing && "animate-spin")}
+                className={cn(
+                  "mr-1.5 h-3.5 w-3.5",
+                  isRefreshing && "animate-spin",
+                )}
               />
               Retry
             </Button>
           </div>
         </div>
       ) : visibleArticles.length === 0 ? (
-        /* Empty state */
-        <div className="panel p-8 text-center space-y-3">
+        <div className="panel space-y-3 p-8 text-center">
           <Sparkles className="mx-auto h-8 w-8 text-muted-foreground" />
           <h3 className="font-display text-base font-semibold">
-            No recent articles found
+            No matching articles found
           </h3>
           <p className="mx-auto max-w-md text-xs text-muted-foreground">
-            Selected news networks haven't published articles within the 14-day window. Try enabling more sources or refreshing.
+            Try clearing the search, expanding the date range, or enabling more sources.
           </p>
-          <div className="pt-2">
-            <Button
-              size="sm"
-              variant="outline"
-              onClick={() => void refreshNews()}
-              disabled={isRefreshing}
-            >
-              <RefreshCw
-                className={cn("mr-1.5 h-3.5 w-3.5", isRefreshing && "animate-spin")}
-              />
-              Refresh
-            </Button>
-          </div>
         </div>
       ) : (
-        /* Article Grid */
         <>
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {visibleArticles.map((article) => (
-              <NewsCard key={article.id} article={article} />
+              <NewsArticleCard key={article.id} article={article} />
             ))}
           </div>
 
-          {/* Show More Button */}
           {hasMore ? (
             <div className="pt-4 text-center">
               <Button
                 variant="outline"
                 size="sm"
-                onClick={showMore}
+                onClick={() => setLimit((prev) => prev + PAGE_SIZE)}
                 className="px-6 text-xs hover:border-primary/60"
               >
-                Show more ({totalCount - visibleArticles.length} remaining)
+                Show more ({filteredArticles.length - visibleArticles.length} remaining)
               </Button>
             </div>
           ) : (
             <p className="pt-2 text-center text-xs text-muted-foreground">
-              All {totalCount} latest stories loaded
+              All {filteredArticles.length} stories loaded
             </p>
           )}
         </>

@@ -1,5 +1,8 @@
+import { useNavigate, useRouterState } from "@tanstack/react-router";
 import {
+  AlertCircle,
   ArrowLeftRight,
+  CheckCircle2,
   Clock,
   Loader2,
   RefreshCw,
@@ -10,6 +13,7 @@ import {
   setAniListSyncDialogOpen,
   useAniListSync,
 } from "@/lib/anilist-sync-manager";
+import { dismissChatJob, useChatJobs } from "@/lib/chat-job-manager";
 import {
   cancelImportReview,
   confirmImportReview,
@@ -21,10 +25,12 @@ import { cn } from "@/lib/utils";
 export function GlobalSyncPopups() {
   const imp = useImportManager();
   const sync = useAniListSync();
+  const chatJobs = useChatJobs();
+  const navigate = useNavigate();
+  const pathname = useRouterState({ select: (s) => s.location.pathname });
 
   const showImportPill =
     imp.busy !== null || (imp.reviewDiff !== null && !imp.reviewOpen);
-
   const showOAuthPill =
     !sync.dialogOpen &&
     (sync.phase === "planning" ||
@@ -32,6 +38,11 @@ export function GlobalSyncPopups() {
       sync.phase === "rate_limited" ||
       sync.phase === "paused" ||
       sync.phase === "review");
+  const visibleChatJobs = chatJobs.filter((job) => {
+    const isSameRoute = job.route === pathname;
+    if (isSameRoute && job.status === "done") return false;
+    return job.status === "running" || (!isSameRoute && (job.status === "done" || job.status === "error"));
+  });
 
   return (
     <>
@@ -45,11 +56,52 @@ export function GlobalSyncPopups() {
           isApplying={imp.isApplyingReview}
         />
       ) : null}
-
       <AniListOAuthSyncDialog />
-
-      {showImportPill || showOAuthPill ? (
+      {showImportPill || showOAuthPill || visibleChatJobs.length > 0 ? (
         <div className="fixed right-4 bottom-20 z-40 flex flex-col items-end gap-2 md:bottom-5">
+          {visibleChatJobs.map((job) => (
+            <button
+              key={job.key}
+              type="button"
+              onClick={() => {
+                if (job.status !== "running") {
+                  dismissChatJob(job.key);
+                }
+                const animeMatch = /^\/anime\/(\d+)$/.exec(job.route);
+                if (animeMatch && animeMatch[1]) {
+                  void navigate({
+                    to: "/anime/$id",
+                    params: { id: animeMatch[1] },
+                  });
+                } else {
+                  void navigate({ to: job.route as "/" });
+                }
+              }}
+              className={cn(
+                "flex cursor-pointer items-center gap-2 rounded-full border glass-bottom-bar px-3.5 py-2 text-xs font-medium text-foreground shadow-[var(--shadow-lift)] transition-all hover:border-primary/50",
+                job.status === "error"
+                  ? "border-destructive/50"
+                  : job.status === "done"
+                    ? "border-emerald-500/50"
+                    : "border-border/80",
+              )}
+            >
+              {job.status === "running" ? (
+                <Loader2 className="h-3.5 w-3.5 animate-spin text-primary" />
+              ) : job.status === "done" ? (
+                <CheckCircle2 className="h-3.5 w-3.5 text-emerald-500" />
+              ) : (
+                <AlertCircle className="h-3.5 w-3.5 text-destructive" />
+              )}
+              <span className="max-w-[200px] truncate">
+                {job.status === "running"
+                  ? `AI: ${job.label}`
+                  : job.status === "done"
+                    ? `Reply ready: ${job.label}`
+                    : `AI error: ${job.label}`}
+              </span>
+            </button>
+          ))}
           {showImportPill ? (
             <button
               type="button"
@@ -70,7 +122,6 @@ export function GlobalSyncPopups() {
               </span>
             </button>
           ) : null}
-
           {showOAuthPill ? (
             <button
               type="button"

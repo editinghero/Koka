@@ -98,6 +98,7 @@ export type MediaStaff = {
   id: number;
   role: string;
   name: string;
+  native?: string | null;
   image?: string | null;
 };
 

@@ -2,6 +2,7 @@ import type { ChatMessage } from "./types";
 
 const GLOBAL_CHAT_KEY = "koka:chat:global";
 const ANIME_CHAT_PREFIX = "koka:chat:anime:";
+const SCOPED_CHAT_PREFIX = "koka:chat:scope:";
 
 export function getGlobalChatHistory(): ChatMessage[] {
   if (typeof window === "undefined") return [];
@@ -17,18 +18,14 @@ export function saveGlobalChatHistory(messages: ChatMessage[]) {
   if (typeof window === "undefined") return;
   try {
     localStorage.setItem(GLOBAL_CHAT_KEY, JSON.stringify(messages));
-  } catch {
-    /* quota */
-  }
+  } catch {}
 }
 
 export function clearGlobalChatHistory() {
   if (typeof window === "undefined") return;
   try {
     localStorage.removeItem(GLOBAL_CHAT_KEY);
-  } catch {
-    /* ignore */
-  }
+  } catch {}
 }
 
 export function getAnimeChatHistory(animeId: number): ChatMessage[] {
@@ -48,21 +45,46 @@ export function saveAnimeChatHistory(animeId: number, messages: ChatMessage[]) {
       `${ANIME_CHAT_PREFIX}${animeId}`,
       JSON.stringify(messages),
     );
-  } catch {
-    /* quota */
-  }
+  } catch {}
 }
 
 export function clearAnimeChatHistory(animeId: number) {
   if (typeof window === "undefined") return;
   try {
     localStorage.removeItem(`${ANIME_CHAT_PREFIX}${animeId}`);
+  } catch {}
+}
+
+export function getScopedChatHistory(scopeKey: string): ChatMessage[] {
+  if (typeof window === "undefined") return [];
+  try {
+    const raw = localStorage.getItem(`${SCOPED_CHAT_PREFIX}${scopeKey}`);
+    return raw ? JSON.parse(raw) : [];
   } catch {
-    /* ignore */
+    return [];
   }
 }
 
-/** Clears global chat and ALL per-anime chat histories from localStorage. */
+export function saveScopedChatHistory(
+  scopeKey: string,
+  messages: ChatMessage[],
+) {
+  if (typeof window === "undefined") return;
+  try {
+    localStorage.setItem(
+      `${SCOPED_CHAT_PREFIX}${scopeKey}`,
+      JSON.stringify(messages),
+    );
+  } catch {}
+}
+
+export function clearScopedChatHistory(scopeKey: string) {
+  if (typeof window === "undefined") return;
+  try {
+    localStorage.removeItem(`${SCOPED_CHAT_PREFIX}${scopeKey}`);
+  } catch {}
+}
+
 export function clearAllChatHistory() {
   if (typeof window === "undefined") return;
   try {
@@ -70,17 +92,18 @@ export function clearAllChatHistory() {
     const keysToRemove: string[] = [];
     for (let i = 0; i < localStorage.length; i++) {
       const key = localStorage.key(i);
-      if (key && key.startsWith(ANIME_CHAT_PREFIX)) {
+      if (
+        key &&
+        (key.startsWith(ANIME_CHAT_PREFIX) ||
+          key.startsWith(SCOPED_CHAT_PREFIX))
+      ) {
         keysToRemove.push(key);
       }
     }
     keysToRemove.forEach((k) => localStorage.removeItem(k));
-  } catch {
-    /* ignore */
-  }
+  } catch {}
 }
 
-/** All chat histories, keyed "global" or "anime:<id>", for the full backup. */
 export function exportAllChats(): Record<string, ChatMessage[]> {
   const out: Record<string, ChatMessage[]> = {};
   if (typeof window === "undefined") return out;
@@ -89,21 +112,27 @@ export function exportAllChats(): Record<string, ChatMessage[]> {
     if (global.length) out["global"] = global;
     for (let i = 0; i < localStorage.length; i++) {
       const key = localStorage.key(i);
-      if (!key || !key.startsWith(ANIME_CHAT_PREFIX)) continue;
-      const raw = localStorage.getItem(key);
-      const parsed = raw ? (JSON.parse(raw) as unknown) : null;
-      if (Array.isArray(parsed) && parsed.length) {
-        out[`anime:${key.slice(ANIME_CHAT_PREFIX.length)}`] =
-          parsed as ChatMessage[];
+      if (!key) continue;
+      if (key.startsWith(ANIME_CHAT_PREFIX)) {
+        const raw = localStorage.getItem(key);
+        const parsed = raw ? (JSON.parse(raw) as unknown) : null;
+        if (Array.isArray(parsed) && parsed.length) {
+          out[`anime:${key.slice(ANIME_CHAT_PREFIX.length)}`] =
+            parsed as ChatMessage[];
+        }
+      } else if (key.startsWith(SCOPED_CHAT_PREFIX)) {
+        const raw = localStorage.getItem(key);
+        const parsed = raw ? (JSON.parse(raw) as unknown) : null;
+        if (Array.isArray(parsed) && parsed.length) {
+          out[`scope:${key.slice(SCOPED_CHAT_PREFIX.length)}`] =
+            parsed as ChatMessage[];
+        }
       }
     }
-  } catch {
-    /* ignore */
-  }
+  } catch {}
   return out;
 }
 
-/** Restore chats from a backup, never overwriting a chat that already exists here. */
 export function restoreChatsIfMissing(
   chats: Record<string, ChatMessage[]>,
 ): number {
@@ -116,15 +145,15 @@ export function restoreChatsIfMissing(
         ? GLOBAL_CHAT_KEY
         : /^anime:\d+$/.test(name)
           ? `${ANIME_CHAT_PREFIX}${name.slice("anime:".length)}`
-          : null;
+          : /^scope:[a-zA-Z0-9:_-]+$/.test(name)
+            ? `${SCOPED_CHAT_PREFIX}${name.slice("scope:".length)}`
+            : null;
     if (!key) continue;
     try {
       if (localStorage.getItem(key)) continue;
       localStorage.setItem(key, JSON.stringify(messages));
       restored++;
-    } catch {
-      /* quota */
-    }
+    } catch {}
   }
   return restored;
 }
