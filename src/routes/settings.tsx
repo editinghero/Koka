@@ -430,7 +430,7 @@ function SettingsPage() {
                   </div>
                   <p className="text-xs text-muted-foreground">
                     {groqSearchProvider === "browser_search"
-                      ? "Uses browser_search on GPT-OSS models. In chat, Web and Notes cannot be enabled together in built-in mode."
+                      ? "Uses browser_search on GPT-OSS models alongside chat tools when supported by the model."
                       : "Runs as a tool call, so Web search and Notes work together in chat on any tool-capable model."}
                   </p>
                 </div>

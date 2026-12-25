@@ -91,6 +91,42 @@ export const NEWS_SOURCES: NewsSource[] = [
     priority: 11,
     adult: true,
   },
+  {
+    id: "sankaku-complex",
+    name: "Sankaku Complex",
+    url: "https://www.sankakucomplex.com/feed/",
+    description: "NSFW anime, manga, gaming and Japanese pop-culture news (18+)",
+    defaultEnabled: false,
+    priority: 12,
+    adult: true,
+  },
+  {
+    id: "hentai-pulse",
+    name: "Hentai Pulse",
+    url: "https://hentaipulse.com/feed/",
+    description: "Hentai releases, ecchi news and adult anime updates (18+)",
+    defaultEnabled: false,
+    priority: 13,
+    adult: true,
+  },
+  {
+    id: "jlist-blog",
+    name: "J-List Blog",
+    url: "https://blog.jlist.com/feed/",
+    description: "Adult anime, visual novel and Japanese culture updates (18+)",
+    defaultEnabled: false,
+    priority: 14,
+    adult: true,
+  },
+  {
+    id: "mangagamer-blog",
+    name: "MangaGamer Blog",
+    url: "https://blog.mangagamer.org/feed/",
+    description: "Official adult visual novel announcements and releases (18+)",
+    defaultEnabled: false,
+    priority: 15,
+    adult: true,
+  },
 ];
 
 export const ADULT_SOURCE_IDS = NEWS_SOURCES.filter((s) => s.adult).map(

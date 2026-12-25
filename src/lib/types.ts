@@ -302,7 +302,7 @@ export const DEFAULT_SETTINGS: Settings = {
   geminiGrounding: false,
   groqKey: "",
   groqModel: DEFAULT_GROQ_MODEL,
-  groqSearchProvider: "browser_search",
+  groqSearchProvider: "firecrawl",
   firecrawlKey: "",
   customEndpoint: "",
   customApiKey: "",
@@ -336,7 +336,7 @@ export function normalizeAiProvider(value?: string | null): AiProvider {
 export function normalizeGroqSearchProvider(
   value?: string | null,
 ): GroqSearchProvider {
-  return value === "firecrawl" ? "firecrawl" : "browser_search";
+  return value === "browser_search" ? "browser_search" : "firecrawl";
 }
 
 export function normalizeGroqModel(model?: string | null): string {

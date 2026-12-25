@@ -13,6 +13,7 @@ import {
   Play,
   Plus,
   RefreshCw,
+  Search,
   Share2,
   Sparkles,
   Star,
@@ -25,6 +26,7 @@ import { Cover, countdown } from "@/components/AnimeCard";
 import { ChatPanel } from "@/components/ChatPanel";
 import { CreatorUpdatesDialog } from "@/components/CreatorUpdatesDialog";
 import { filterCreatorStaff } from "@/lib/news/match";
+import type { MediaStaff } from "@/lib/types";
 import { CommunityPlatformIcon } from "@/components/CommunityPopup";
 import { NoteEditor } from "@/components/NoteEditor";
 import { exportAnimeAsHtml } from "@/lib/export-anime-html";
@@ -138,7 +140,7 @@ function AnimeDetail() {
   const note = notes.find((n) => n.animeId === animeId);
   const entry = library.find((e) => e.media.id === animeId);
   const [isEditing, setIsEditing] = useState(false);
-  const [creatorDialogOpen, setCreatorDialogOpen] = useState(false);
+  const [selectedCreator, setSelectedCreator] = useState<MediaStaff | null>(null);
   const [backNav, setBackNav] = useState({
     label: "Back to library",
     to: "/library",
@@ -1229,68 +1231,73 @@ function AnimeDetail() {
         const creators = filterCreatorStaff(media.staff);
         if (!creators.length) return null;
         return (
-          <div className="panel mt-6 p-4 sm:p-5 space-y-4">
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex items-center gap-2 text-sm font-semibold text-foreground">
-                <PenTool className="h-4 w-4 text-primary" />
-                <span>Staff</span>
-                <span className="text-xs font-normal text-muted-foreground">
-                  ({creators.length})
-                </span>
-              </div>
-              <button
-                type="button"
-                onClick={() => setCreatorDialogOpen(true)}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-surface px-3 py-1.5 text-xs font-medium text-foreground transition-colors hover:border-primary hover:text-primary"
-              >
-                <Sparkles className="h-3.5 w-3.5 text-primary" />
-                <span>Check for author/artist new content</span>
-              </button>
+          <div className="panel mt-6 space-y-4 p-4 sm:p-5">
+            <div className="flex items-center gap-2 text-sm font-semibold text-foreground">
+              <PenTool className="h-4 w-4 text-primary" />
+              <span>Staff</span>
+              <span className="text-xs font-normal text-muted-foreground">
+                ({creators.length})
+              </span>
             </div>
             <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
               {creators.map((person) => (
-                <a
+                <div
                   key={`${person.id}:${person.role}`}
-                  href={person.id > 0 ? `https://anilist.co/staff/${person.id}` : undefined}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="flex items-center gap-3 rounded-xl border border-border/60 bg-surface/60 p-2.5 transition-colors hover:border-primary/40"
+                  className="flex min-w-0 items-center justify-between gap-2.5 rounded-xl border border-border/60 bg-surface/60 p-2.5 transition-colors hover:border-primary/40"
                 >
-                  {person.image ? (
-                    <img
-                      src={person.image}
-                      alt={person.name}
-                      loading="lazy"
-                      className="h-12 w-10 shrink-0 rounded-md object-cover bg-secondary"
-                    />
-                  ) : (
-                    <div className="flex h-12 w-10 shrink-0 items-center justify-center rounded-md bg-secondary text-muted-foreground">
-                      <PenTool className="h-4 w-4" />
-                    </div>
-                  )}
-                  <div className="min-w-0">
-                    <p className="truncate text-xs font-semibold text-foreground">
-                      {person.name}
-                    </p>
-                    {person.native ? (
-                      <p className="truncate text-[11px] text-muted-foreground">
-                        {person.native}
+                  <a
+                    href={person.id > 0 ? `https://anilist.co/staff/${person.id}` : undefined}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="flex min-w-0 flex-1 items-center gap-3"
+                  >
+                    {person.image ? (
+                      <img
+                        src={person.image}
+                        alt={person.name}
+                        loading="lazy"
+                        className="h-12 w-10 shrink-0 rounded-md bg-secondary object-cover"
+                      />
+                    ) : (
+                      <div className="flex h-12 w-10 shrink-0 items-center justify-center rounded-md bg-secondary text-muted-foreground">
+                        <PenTool className="h-4 w-4" />
+                      </div>
+                    )}
+                    <div className="min-w-0">
+                      <p className="truncate text-xs font-semibold text-foreground">
+                        {person.name}
                       </p>
-                    ) : null}
-                    <p className="truncate text-[11px] text-primary">
-                      {person.role}
-                    </p>
-                  </div>
-                </a>
+                      {person.native ? (
+                        <p className="truncate text-[11px] text-muted-foreground">
+                          {person.native}
+                        </p>
+                      ) : null}
+                      <p className="truncate text-[11px] text-primary">
+                        {person.role}
+                      </p>
+                    </div>
+                  </a>
+                  <button
+                    type="button"
+                    onClick={() => setSelectedCreator(person)}
+                    aria-label={`Check content for ${person.name}`}
+                    className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-border bg-background px-2.5 py-1.5 text-[11px] font-medium text-foreground transition-colors hover:border-primary hover:text-primary"
+                  >
+                    <Search className="h-3 w-3" />
+                    <span>Check</span>
+                  </button>
+                </div>
               ))}
             </div>
             <CreatorUpdatesDialog
-              open={creatorDialogOpen}
-              onOpenChange={setCreatorDialogOpen}
+              open={selectedCreator !== null}
+              onOpenChange={(isOpen) => {
+                if (!isOpen) setSelectedCreator(null);
+              }}
               mediaId={media.id}
               mediaTitle={media.title}
               mediaYear={media.seasonYear ?? null}
-              creators={creators}
+              creator={selectedCreator}
             />
           </div>
         );
@@ -1398,8 +1405,8 @@ function AnimeDetail() {
                   }
                   className="inline-flex items-center gap-1 font-medium text-primary transition-all duration-150 hover:underline active:scale-95"
                 >
-                  <Sparkles className="h-3 w-3" />
-                  <span>Add with AI</span>
+                  <Search className="h-3 w-3" />
+                  <span>Find community</span>
                 </button>
               </div>
             )}
@@ -1431,11 +1438,14 @@ ${
         .trim()}...`
     : ""
 }
+User Status: ${entry?.status || "Not in library"}.
 User Progress: ${progress}/${total ?? "?"} ${copy.unit}.
 User Rating: ${entry?.score ? `${entry.score}/10` : "Unrated"}.
+User Repeat/Rewatch: ${entry?.repeat ?? 0}.
 User Started: ${entry?.startedAt || "Not set"}. User Completed: ${
             entry?.completedAt || "Not set"
-          }.`}
+          }.
+User Tags: ${entry?.tags?.length ? entry.tags.join(", ") : "None"}.`}
           suggestions={[
             "Is it worth finishing?",
             mode === "MANGA"

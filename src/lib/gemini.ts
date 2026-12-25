@@ -733,7 +733,6 @@ async function runOpenAiChat(
     const tools: Record<string, unknown>[] = [];
     if (withWeb && effectiveBrowserSearch) {
       tools.push({ type: "browser_search" });
-      return tools;
     }
     if (withWeb && effectiveFirecrawl) {
       tools.push(firecrawlToolDefinition());
@@ -1074,10 +1073,7 @@ export async function chatGemini(
       search: wantsSearch,
       searchMode: wantsSearch ? searchMode : "none",
       allowSearchFallback,
-      getAnimeNote:
-        wantsSearch && searchMode === "browser_search"
-          ? undefined
-          : opts.getAnimeNote,
+      getAnimeNote: opts.getAnimeNote,
       fallbackQuery: deriveSearchQuery(lastUserText),
     });
   }
@@ -1124,7 +1120,7 @@ export async function chatGemini(
         type: "function",
         name: "getAnimeNote",
         description:
-          "Get the user's personal note for a specific anime or manga title.",
+          "Get the user's personal notes (if any) for this specific title or any other anime/manga title in their library.",
         parameters: {
           type: "object",
           properties: {

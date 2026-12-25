@@ -8,21 +8,18 @@ import {
   Pin,
   Plus,
   Search,
-  Sparkles,
   Trash2,
   X,
 } from "lucide-react";
 import { toast } from "sonner";
 import {
   COMMUNITY_CATEGORIES,
-  discoverCommunitiesClient,
   filterAndGroupCommunities,
   normalizeCategory,
   normalizeCustomLinkInput,
   normalizeRedditInput,
   normalizeXInput,
   shortCategoryLabel,
-  type AiDiscoveredCommunities,
   type CommunityCategory,
   type CommunityItem,
   type CommunityPlatform,
@@ -139,21 +136,6 @@ export function CommunityPopup() {
     type: MediaType;
     cover?: string | null | undefined;
   } | null>(null);
-  const [aiSearching, setAiSearching] = useState(false);
-  const [aiResult, setAiResult] = useState<AiDiscoveredCommunities | null>(
-    null,
-  );
-  const [approveReddit, setApproveReddit] = useState(true);
-  const [approveX, setApproveX] = useState(true);
-  const [editableRedditHandle, setEditableRedditHandle] = useState("");
-  const [editableRedditUrl, setEditableRedditUrl] = useState("");
-  const [editableRedditDesc, setEditableRedditDesc] = useState("");
-  const [editableXHandle, setEditableXHandle] = useState("");
-  const [editableXUrl, setEditableXUrl] = useState("");
-  const [editableXDesc, setEditableXDesc] = useState("");
-  const [editableAiCategory, setEditableAiCategory] =
-    useState<CommunityCategory>("Anime Series");
-
   // Live AniList search inside AI picker
   const [anilistResults, setAnilistResults] = useState<AnimeMedia[]>([]);
   const [anilistSearching, setAnilistSearching] = useState(false);
@@ -366,163 +348,6 @@ export function CommunityPopup() {
     setPopupView("opener");
   }
 
-  async function runAiDiscovery(targetMedia?: {
-    id?: number | null | undefined;
-    title: string;
-    type: MediaType;
-    cover?: string | null | undefined;
-  }) {
-    const chosen = targetMedia ?? aiSelectedMedia;
-    const titleToSearch = (chosen?.title || aiQueryTitle).trim();
-    const typeToSearch = chosen?.type || aiMediaType;
-
-    if (!titleToSearch) {
-      toast.error("Select or enter an anime/manga title");
-      return;
-    }
-
-    if (targetMedia) {
-      setAiSelectedMedia(targetMedia);
-      setAiQueryTitle(targetMedia.title);
-      setAiMediaType(targetMedia.type);
-    }
-
-    setAiSearching(true);
-    setAiResult(null);
-    try {
-      const discovered = await discoverCommunitiesClient(
-        titleToSearch,
-        typeToSearch,
-      );
-      setAiResult(discovered);
-      setApproveReddit(true);
-      setApproveX(true);
-      setEditableRedditHandle(discovered.reddit.handle);
-      setEditableRedditUrl(discovered.reddit.url);
-      setEditableRedditDesc(discovered.reddit.description);
-      setEditableXHandle(discovered.x.handle);
-      setEditableXUrl(discovered.x.url);
-      setEditableXDesc(discovered.x.description);
-      setEditableAiCategory(normalizeCategory(discovered.category));
-    } catch (err) {
-      toast.error(
-        err instanceof Error ? err.message : "Community search failed",
-      );
-    } finally {
-      setAiSearching(false);
-    }
-  }
-
-  /**
-   * Searches both the user's list (filtered automatically via `filteredUserListForAi`)
-   * and the AniList DB (`searchAnime`) so the user can pick the anime/manga first,
-   * and then click `Find` to discover communities with AI.
-   */
-  async function handleSearchAnilistTitles() {
-    const q = aiQueryTitle.trim();
-    if (!q) {
-      setAnilistResults([]);
-      return;
-    }
-    setAnilistSearching(true);
-    try {
-      const results = (await searchAnime(q, aiMediaType)).slice(0, 9);
-      setAnilistResults(results);
-      const localMatch = userMediaByType[aiMediaType].find((m) =>
-        m.title.toLowerCase().includes(q.toLowerCase()),
-      );
-      if (localMatch) {
-        setAiSelectedMedia(localMatch);
-      } else if (results[0]) {
-        setAiSelectedMedia({
-          id: results[0].id,
-          title: results[0].title,
-          type: aiMediaType,
-          cover: results[0].cover,
-        });
-      }
-    } catch {
-      toast.error("Could not search AniList");
-    } finally {
-      setAnilistSearching(false);
-    }
-  }
-
-  function handleApproveAiCommunities() {
-    if (!aiResult) return;
-    if (!approveReddit && !approveX) {
-      toast.error("Select at least one community");
-      return;
-    }
-
-    const now = Date.now();
-    const matchedFromList = userMediaByType.ALL.find(
-      (m) => m.title.toLowerCase() === aiResult.title.toLowerCase(),
-    );
-    const mediaId =
-      aiSelectedMedia?.id ??
-      matchedFromList?.id ??
-      preselectedMedia?.id ??
-      null;
-    const mediaTitle =
-      aiSelectedMedia?.title ?? matchedFromList?.title ?? aiResult.title;
-    const mediaCover =
-      aiSelectedMedia?.cover ??
-      matchedFromList?.cover ??
-      preselectedMedia?.cover ??
-      null;
-    const mediaType = aiSelectedMedia?.type ?? aiResult.mediaType;
-
-    const approvedItems: CommunityItem[] = [];
-
-    if (approveReddit && editableRedditHandle.trim()) {
-      const rNorm = normalizeRedditInput(
-        editableRedditUrl || editableRedditHandle,
-      );
-      approvedItems.push({
-        id: `ai-reddit-${rNorm.handle.replace(/^r\//i, "").toLowerCase()}-${mediaId ?? now}`,
-        platform: "reddit",
-        name: mediaTitle,
-        handle: rNorm.handle || editableRedditHandle.trim(),
-        url: rNorm.url || editableRedditUrl.trim(),
-        category: normalizeCategory(editableAiCategory),
-        description: editableRedditDesc.trim(),
-        mediaId,
-        mediaType,
-        mediaTitle,
-        mediaCover,
-        pinned: false,
-        createdAt: now,
-        lastOpenedAt: now,
-      });
-    }
-
-    if (approveX && editableXHandle.trim()) {
-      const xNorm = normalizeXInput(editableXUrl || editableXHandle);
-      approvedItems.push({
-        id: `ai-x-${xNorm.handle.replace(/^[@#]/, "").toLowerCase()}-${mediaId ?? now}`,
-        platform: "x",
-        name: mediaTitle,
-        handle: xNorm.handle || editableXHandle.trim(),
-        url: xNorm.url || editableXUrl.trim(),
-        category: normalizeCategory(editableAiCategory),
-        description: editableXDesc.trim(),
-        mediaId,
-        mediaType,
-        mediaTitle,
-        mediaCover,
-        pinned: false,
-        createdAt: now - 1,
-        lastOpenedAt: now - 1,
-      });
-    }
-
-    upsertCommunities(approvedItems);
-    toast.success(`Added ${mediaTitle} communities`);
-    setAiResult(null);
-    setPopupView("opener");
-  }
-
   function renderCommunityRow(item: CommunityItem, showAnimeChip = true) {
     return (
       <div
@@ -678,7 +503,7 @@ export function CommunityPopup() {
                 )}
               >
                 <span>Find</span>
-                <Sparkles className="h-3.5 w-3.5" />
+                <Search className="h-3.5 w-3.5" />
               </button>
             </div>
 
@@ -718,12 +543,14 @@ export function CommunityPopup() {
                   type="button"
                   onClick={() => {
                     setPopupView("add-ai");
-                    void runAiDiscovery(preselectedMedia);
+                    setAiSelectedMedia(preselectedMedia);
+                    setAiQueryTitle(preselectedMedia.title);
+                    setAiMediaType(preselectedMedia.type);
                   }}
                   className="inline-flex items-center gap-1 rounded-lg bg-primary px-2.5 py-1 text-[11px] font-medium text-primary-foreground hover:opacity-90"
                 >
                   <span>Find</span>
-                  <Sparkles className="h-3 w-3" />
+                  <Search className="h-3 w-3" />
                 </button>
               ) : null}
               <button
@@ -847,7 +674,7 @@ export function CommunityPopup() {
                     </Button>
                     <Button size="sm" onClick={() => setPopupView("add-ai")}>
                       <span>Find</span>
-                      <Sparkles className="ml-1.5 h-3.5 w-3.5" />
+                      <Search className="ml-1.5 h-3.5 w-3.5" />
                     </Button>
                   </div>
                 </div>
@@ -1203,182 +1030,9 @@ export function CommunityPopup() {
           {/* VIEW 3: FIND + AI LOGO — Two Buttons: Search (AniList DB + User List) & Find (AI Discovery) */}
           {view === "add-ai" ? (
             <div className="space-y-4">
-              {aiSearching ? (
-                <div className="flex items-center justify-center gap-3 rounded-xl border border-border bg-background/50 p-5">
-                  <Loader2 className="h-5 w-5 animate-spin text-primary" />
-                  <p className="truncate text-xs font-medium text-foreground">
-                    Finding communities for &ldquo;
-                    {aiSelectedMedia?.title || aiQueryTitle}&rdquo;...
-                  </p>
-                </div>
-              ) : null}
-
-              {aiResult ? (
-                <div className="min-w-0 space-y-3.5 overflow-hidden rounded-xl border border-primary/50 bg-background/70 p-3.5 sm:p-4">
-                  <div className="flex min-w-0 flex-wrap items-center justify-between gap-2 border-b border-border pb-2.5">
-                    <div className="min-w-0 flex-1">
-                      <span className="text-[10px] font-semibold uppercase tracking-wider text-primary">
-                        Approve Community
-                      </span>
-                      <h4 className="truncate font-display text-sm font-semibold text-foreground sm:text-base">
-                        {aiResult.title}
-                      </h4>
-                    </div>
-                    <select
-                      aria-label="Category"
-                      value={editableAiCategory}
-                      onChange={(e) =>
-                        setEditableAiCategory(
-                          e.target.value as CommunityCategory,
-                        )
-                      }
-                      className="h-8 shrink-0 rounded-lg border border-border bg-surface px-2.5 text-xs text-foreground"
-                    >
-                      {COMMUNITY_CATEGORIES.map((c) => (
-                        <option key={c} value={c}>
-                          {shortCategoryLabel(c)}
-                        </option>
-                      ))}
-                    </select>
-                  </div>
-
-                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                    {/* Discovered Reddit Card — min-w-0 + overflow-hidden prevents any URL overflow */}
-                    <div
-                      className={cn(
-                        "min-w-0 space-y-2.5 overflow-hidden rounded-xl border p-3 transition-colors",
-                        approveReddit
-                          ? "border-primary/50 bg-surface"
-                          : "border-border bg-surface/40 opacity-60",
-                      )}
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <div className="flex min-w-0 items-center gap-1.5">
-                          <RedditIcon className="h-4 w-4 shrink-0 text-foreground" />
-                          <span className="truncate text-xs font-semibold text-foreground">
-                            Reddit
-                          </span>
-                        </div>
-                        <input
-                          type="checkbox"
-                          aria-label="Approve Reddit"
-                          checked={approveReddit}
-                          onChange={(e) => setApproveReddit(e.target.checked)}
-                          className="h-4 w-4 shrink-0 accent-primary"
-                        />
-                      </div>
-
-                      <Input
-                        value={editableRedditHandle}
-                        onChange={(e) => {
-                          setEditableRedditHandle(e.target.value);
-                          const norm = normalizeRedditInput(e.target.value);
-                          if (norm.url) setEditableRedditUrl(norm.url);
-                        }}
-                        className="h-8 w-full min-w-0 font-mono text-xs"
-                      />
-
-                      <div className="flex min-w-0 items-center justify-between gap-2 overflow-hidden rounded-lg border border-border/60 bg-background/60 px-2.5 py-1.5">
-                        <span
-                          title={editableRedditUrl}
-                          className="min-w-0 flex-1 truncate font-mono text-[11px] text-muted-foreground"
-                        >
-                          {editableRedditUrl}
-                        </span>
-                        <a
-                          href={editableRedditUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          data-pill-press
-                          className="pill-pressable inline-flex shrink-0 items-center gap-1 text-[11px] font-medium text-primary transition-all duration-150 hover:underline active:scale-95"
-                        >
-                          <span>Check</span>
-                          <ExternalLink className="h-3 w-3" />
-                        </a>
-                      </div>
-                    </div>
-
-                    {/* Discovered X.com Card — min-w-0 + overflow-hidden prevents any URL overflow */}
-                    <div
-                      className={cn(
-                        "min-w-0 space-y-2.5 overflow-hidden rounded-xl border p-3 transition-colors",
-                        approveX
-                          ? "border-primary/50 bg-surface"
-                          : "border-border bg-surface/40 opacity-60",
-                      )}
-                    >
-                      <div className="flex items-center justify-between gap-2">
-                        <div className="flex min-w-0 items-center gap-1.5">
-                          <XLogoIcon className="h-3.5 w-3.5 shrink-0 text-foreground" />
-                          <span className="truncate text-xs font-semibold text-foreground">
-                            X.com
-                          </span>
-                        </div>
-                        <input
-                          type="checkbox"
-                          aria-label="Approve X"
-                          checked={approveX}
-                          onChange={(e) => setApproveX(e.target.checked)}
-                          className="h-4 w-4 shrink-0 accent-primary"
-                        />
-                      </div>
-
-                      <Input
-                        value={editableXHandle}
-                        onChange={(e) => {
-                          setEditableXHandle(e.target.value);
-                          const norm = normalizeXInput(e.target.value);
-                          if (norm.url) setEditableXUrl(norm.url);
-                        }}
-                        className="h-8 w-full min-w-0 font-mono text-xs"
-                      />
-
-                      <div className="flex min-w-0 items-center justify-between gap-2 overflow-hidden rounded-lg border border-border/60 bg-background/60 px-2.5 py-1.5">
-                        <span
-                          title={editableXUrl}
-                          className="min-w-0 flex-1 truncate font-mono text-[11px] text-muted-foreground"
-                        >
-                          {editableXUrl}
-                        </span>
-                        <a
-                          href={editableXUrl}
-                          target="_blank"
-                          rel="noopener noreferrer"
-                          data-pill-press
-                          className="pill-pressable inline-flex shrink-0 items-center gap-1 text-[11px] font-medium text-primary transition-all duration-150 hover:underline active:scale-95"
-                        >
-                          <span>Check</span>
-                          <ExternalLink className="h-3 w-3" />
-                        </a>
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="flex flex-wrap items-center justify-end gap-2">
-                    <Button
-                      type="button"
-                      size="sm"
-                      variant="outline"
-                      onClick={() => setAiResult(null)}
-                    >
-                      Reset
-                    </Button>
-                    <Button
-                      type="button"
-                      size="sm"
-                      onClick={handleApproveAiCommunities}
-                    >
-                      <Check className="mr-1.5 h-3.5 w-3.5" />
-                      Add
-                    </Button>
-                  </div>
-                </div>
-              ) : null}
-
               <div className="rounded-xl border border-border bg-background/50 p-3.5 sm:p-4">
                 <div className="space-y-3.5">
                   <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
-                    {/* Separate Anime and Manga Toggle */}
                     <div className="flex shrink-0 self-start rounded-xl border border-border bg-surface p-1 sm:self-auto">
                       {(["ANIME", "MANGA"] as const).map((t) => (
                         <button
@@ -1421,43 +1075,72 @@ export function CommunityPopup() {
                       className="min-w-0 flex-1"
                     />
 
-                    {/* Two Clear Buttons: 1) Search (AniList DB + User List) and 2) Find (AI Discovery) */}
-                    <div className="flex shrink-0 items-center gap-2">
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        disabled={anilistSearching || !aiQueryTitle.trim()}
-                        onClick={() => void handleSearchAnilistTitles()}
-                        className="h-9 flex-1 px-3 text-xs sm:flex-initial"
-                      >
-                        {anilistSearching ? (
-                          <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
-                        ) : (
-                          <Search className="mr-1.5 h-3.5 w-3.5" />
-                        )}
-                        <span>Search</span>
-                      </Button>
-
-                      <Button
-                        type="button"
-                        size="sm"
-                        disabled={
-                          aiSearching ||
-                          (!aiQueryTitle.trim() && !aiSelectedMedia)
-                        }
-                        onClick={() => void runAiDiscovery()}
-                        className="h-9 flex-1 px-3 text-xs sm:flex-initial"
-                      >
-                        <span>Find</span>
-                        {aiSearching ? (
-                          <Loader2 className="ml-1.5 h-3.5 w-3.5 animate-spin" />
-                        ) : (
-                          <Sparkles className="ml-1.5 h-3.5 w-3.5" />
-                        )}
-                      </Button>
-                    </div>
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      disabled={anilistSearching || !aiQueryTitle.trim()}
+                      onClick={() => void handleSearchAnilistTitles()}
+                      className="h-9 shrink-0 px-3 text-xs"
+                    >
+                      {anilistSearching ? (
+                        <Loader2 className="mr-1.5 h-3.5 w-3.5 animate-spin" />
+                      ) : (
+                        <Search className="mr-1.5 h-3.5 w-3.5" />
+                      )}
+                      <span>Search</span>
+                    </Button>
                   </div>
+
+                  {(() => {
+                    const activeTitle = (aiSelectedMedia?.title || aiQueryTitle).trim();
+                    if (!activeTitle) return null;
+                    const redditUrl = `https://www.reddit.com/search/?q=${encodeURIComponent(activeTitle)}&type=communities`;
+                    const xUrl = `https://x.com/search?q=${encodeURIComponent(activeTitle)}&src=typed_query`;
+                    return (
+                      <div className="flex flex-col gap-2.5 rounded-xl border border-primary/40 bg-primary/5 p-3 sm:flex-row sm:items-center sm:justify-between">
+                        <div className="flex min-w-0 items-center gap-2.5">
+                          {aiSelectedMedia?.cover ? (
+                            <img
+                              src={aiSelectedMedia.cover}
+                              alt=""
+                              className="h-10 w-7 shrink-0 rounded object-cover"
+                            />
+                          ) : null}
+                          <div className="min-w-0">
+                            <p className="text-[10px] font-medium uppercase tracking-wider text-primary">
+                              Selected title
+                            </p>
+                            <p className="truncate text-xs font-semibold text-foreground">
+                              {activeTitle}
+                            </p>
+                          </div>
+                        </div>
+                        <div className="flex flex-wrap items-center gap-2">
+                          <a
+                            href={redditUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-border bg-surface px-3 py-2 text-xs font-medium text-foreground transition-colors hover:border-primary hover:text-primary sm:flex-initial"
+                          >
+                            <RedditIcon className="h-3.5 w-3.5 shrink-0" />
+                            <span>Open Reddit</span>
+                            <ExternalLink className="h-3 w-3 shrink-0 opacity-70" />
+                          </a>
+                          <a
+                            href={xUrl}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-lg border border-border bg-surface px-3 py-2 text-xs font-medium text-foreground transition-colors hover:border-primary hover:text-primary sm:flex-initial"
+                          >
+                            <XLogoIcon className="h-3 w-3 shrink-0" />
+                            <span>Open X</span>
+                            <ExternalLink className="h-3 w-3 shrink-0 opacity-70" />
+                          </a>
+                        </div>
+                      </div>
+                    );
+                  })()}
 
                   {/* AniList DB Search Results */}
                   {anilistResults.length > 0 ? (

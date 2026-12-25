@@ -140,25 +140,25 @@ export function ChatPanel({
   const error =
     activeJob?.status === "error" ? (activeJob.error ?? localError) : localError;
 
-  const groqBuiltInWeb =
-    settings.aiProvider === "groq" &&
-    (settings.groqSearchProvider ?? "browser_search") === "browser_search";
+  const geminiGroundingOnly =
+    (settings.aiProvider ?? "gemini") === "gemini" &&
+    settings.geminiGrounding === true;
 
   const toggleNotes = useCallback(() => {
     setIncludeNotes((prev) => {
       const next = !prev;
-      if (next && groqBuiltInWeb) setSearch(false);
+      if (next && geminiGroundingOnly) setSearch(false);
       return next;
     });
-  }, [groqBuiltInWeb]);
+  }, [geminiGroundingOnly]);
 
   const toggleSearch = useCallback(() => {
     setSearch((prev) => {
       const next = !prev;
-      if (next && groqBuiltInWeb) setIncludeNotes(false);
+      if (next && geminiGroundingOnly) setIncludeNotes(false);
       return next;
     });
-  }, [groqBuiltInWeb]);
+  }, [geminiGroundingOnly]);
 
   useEffect(() => {
     if (initialInput !== undefined && initialInput !== appliedInitialRef.current) {
@@ -250,17 +250,30 @@ ${topTags ? `- Favorite Tags: ${topTags}\n` : ""}- Library: ${completed} complet
 
   const getAnimeNote = useCallback(
     (targetTitle: string) => {
-      const query = targetTitle.toLowerCase();
-      const note = query.trim()
+      const query = targetTitle.trim().toLowerCase();
+      if (
+        animeId &&
+        (!query ||
+          query === "this" ||
+          query === "this title" ||
+          query === "current" ||
+          query === "current title")
+      ) {
+        const own = notes.find((n) => n.animeId === animeId);
+        if (own) return `Note for ${own.title}:\n\n${own.body}`;
+        if (notesContext) return `Note for this title:\n\n${notesContext}`;
+      }
+      const note = query
         ? (notes.find((n) => n.title.toLowerCase() === query) ??
-          notes.find((n) => n.title.toLowerCase().includes(query)))
+          notes.find((n) => n.title.toLowerCase().includes(query)) ??
+          notes.find((n) => query.includes(n.title.toLowerCase())))
         : undefined;
       if (note) {
         return `Note for ${note.title}:\n\n${note.body}`;
       }
       return `No notes found for ${targetTitle}.`;
     },
-    [notes],
+    [notes, animeId, notesContext],
   );
 
   async function send(text: string) {
@@ -289,9 +302,9 @@ ${topTags ? `- Favorite Tags: ${topTags}\n` : ""}- Library: ${completed} complet
     }
 
     const canFetchNotes =
-      includeNotes && allowNoteFetching && !(groqBuiltInWeb && search);
+      includeNotes && allowNoteFetching && !(geminiGroundingOnly && search);
     const notesInstruction = canFetchNotes
-      ? "The `getAnimeNote` tool is active. Call `getAnimeNote` whenever the user asks about their personal notes, thoughts, or ratings on any anime or manga."
+      ? "The `getAnimeNote` tool is active. You can call `getAnimeNote(title)` to retrieve the user's personal notes (if any) for this specific title or any other title in their library whenever relevant."
       : "";
 
     const spoilerBlock = spoilerFree
@@ -501,17 +514,15 @@ ${topTags ? `- Favorite Tags: ${topTags}\n` : ""}- Library: ${completed} complet
           >
             <textarea
               ref={inputRef}
-              rows={input.includes("\n") || input.length > 90 ? 3 : 1}
               value={input}
               onChange={(e) => setInput(e.target.value)}
-              onKeyDown={(e) => {
-                if (e.key === "Enter" && !e.shiftKey) {
-                  e.preventDefault();
-                  void send(input);
-                }
-              }}
               placeholder="Ask anything..."
-              className="flex-1 resize-none rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-xs outline-none placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-[3px] min-h-9 max-h-32"
+              className={cn(
+                "flex-1 resize-y rounded-md border border-input bg-transparent px-3 py-2 text-sm shadow-xs outline-none transition-all duration-150 placeholder:text-muted-foreground focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-[3px] max-h-60",
+                input.trim().length > 0
+                  ? "min-h-[108px] md:min-h-[72px]"
+                  : "min-h-[44px]",
+              )}
             />
             <Button
               type="submit"
