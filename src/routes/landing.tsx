@@ -13,7 +13,6 @@ import { AuthScreen } from "@/components/AuthScreen";
 import { applyThemeFromSettings, useSession } from "@/lib/store";
 import {
   ALL_THEMES,
-  ECLIPSE_THEME_ID,
   applyThemeAttributes,
   findThemeById,
   loadFontWithCache,
@@ -50,7 +49,7 @@ function readInitialTheme(mode: ThemeMode): string {
   } catch {
     void 0;
   }
-  return ECLIPSE_THEME_ID;
+  return mode === "dark" ? "umi" : "paper";
 }
 
 function readInitialFont(): FontId {
@@ -152,7 +151,6 @@ function LandingPage() {
     nextMode: ThemeMode,
     trigger?: HTMLElement | null,
   ) {
-    const isEclipseSwitch = nextId === ECLIPSE_THEME_ID;
     runThemeRevealTransition(
       () => {
         applyThemeAttributes(nextId, nextMode, fontId, null);
@@ -162,7 +160,7 @@ function LandingPage() {
         setThemeMode(nextMode);
       },
       trigger,
-      isEclipseSwitch ? "glass" : "quick",
+      "quick",
     );
   }
 
@@ -209,7 +207,7 @@ function LandingPage() {
         setThemeMode(next.mode);
       },
       trigger,
-      next.id === ECLIPSE_THEME_ID ? "glass" : "quick",
+      "quick",
     );
   }
 

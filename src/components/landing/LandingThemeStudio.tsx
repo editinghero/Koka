@@ -6,8 +6,6 @@ import {
   ALL_THEMES,
   DARK_THEMES,
   DEFAULT_CUSTOM_THEME,
-  ECLIPSE_PALETTES,
-  ECLIPSE_THEME_ID,
   FONT_PRESETS,
   LIGHT_THEMES,
   RADIUS_CHOICES,
@@ -41,7 +39,6 @@ export function LandingThemeStudio({
 }: LandingThemeStudioProps) {
   const { ref, visible } = useReveal<HTMLElement>();
   const [browseMode, setBrowseMode] = useState<ThemeMode>(themeMode);
-  const [eclipseDisplayMode, setEclipseDisplayMode] = useState<ThemeMode>(themeMode);
   const [draft, setDraft] = useState<CustomThemeDraft>(
     customTheme ?? DEFAULT_CUSTOM_THEME,
   );
@@ -51,7 +48,6 @@ export function LandingThemeStudio({
 
   useEffect(() => {
     setBrowseMode(themeMode);
-    setEclipseDisplayMode(themeMode);
   }, [themeMode]);
 
   useEffect(() => {
@@ -72,7 +68,6 @@ export function LandingThemeStudio({
     }, 300);
   }
 
-  const eclipseActive = !customTheme && themeId === ECLIPSE_THEME_ID;
   const visibleThemes = browseMode === "dark" ? DARK_THEMES : LIGHT_THEMES;
 
   function handleModeChange(next: ThemeMode, trigger?: HTMLElement | null) {
@@ -80,21 +75,10 @@ export function LandingThemeStudio({
     if (customTheme) {
       return;
     }
-    if (themeId === ECLIPSE_THEME_ID) {
-      setEclipseDisplayMode(next);
-      scheduleThemeSwitch(() => onSelectPreset(ECLIPSE_THEME_ID, next, trigger));
-      return;
-    }
     const pool = next === "dark" ? DARK_THEMES : LIGHT_THEMES;
     if (!pool.some((t) => t.id === themeId)) {
       scheduleThemeSwitch(() => onSelectPreset(pool[0].id, next, trigger));
     }
-  }
-
-  function handleEclipseSwitch(next: ThemeMode, trigger?: HTMLElement | null) {
-    setEclipseDisplayMode(next);
-    setBrowseMode(next);
-    scheduleThemeSwitch(() => onSelectPreset(ECLIPSE_THEME_ID, next, trigger));
   }
 
   function handleShuffle(trigger?: HTMLElement | null) {
@@ -133,10 +117,10 @@ export function LandingThemeStudio({
             className="font-display mt-2 text-3xl font-semibold tracking-tight text-foreground sm:text-4xl"
             style={{ textWrap: "balance" }}
           >
-            {ALL_THEMES.length + 2} built-in themes and a custom builder
+            {ALL_THEMES.length} built-in themes and a custom builder
           </h2>
           <p className="mt-3 text-base leading-relaxed text-muted-foreground">
-            Switch between dark and light palettes, try Eclipse in Graphite or Pearl, or make your own four-color theme with adjustable corner radius.
+            Switch between dark and light palettes, or make your own four-color theme with adjustable corner radius.
           </p>
         </div>
 
@@ -164,48 +148,7 @@ export function LandingThemeStudio({
         </div>
       </div>
 
-      <div
-        className={`glass-card koka-surface-radius mt-8 flex flex-col justify-between gap-5 border p-5 sm:flex-row sm:items-center sm:p-6 ${
-          eclipseActive ? "border-primary ring-1 ring-primary/50" : "border-border"
-        }`}
-      >
-        <div className="flex items-start gap-4">
-          <span className="ec-mark mt-0.5 h-11 w-11 shrink-0" aria-hidden="true" />
-          <div>
-            <h3 className="font-display text-xl font-semibold text-foreground">
-              Eclipse — Graphite &amp; Pearl
-            </h3>
-            <p className="mt-1 max-w-xl text-sm leading-relaxed text-muted-foreground">
-              Warm graphite for night reading and soft pearl for daylight, with its own smooth reveal animation when you switch.
-            </p>
-          </div>
-        </div>
-
-        <SlidingTabs
-          compact
-          ariaLabel="Eclipse palette"
-          activeId={eclipseActive ? eclipseDisplayMode : ""}
-          onSelect={(mode, trigger) => handleEclipseSwitch(mode, trigger)}
-          items={[
-            {
-              id: "dark",
-              label: "Graphite",
-              swatch: ECLIPSE_PALETTES.dark.swatch[2],
-              swatchRingClassName: "ring-black/30",
-            },
-            {
-              id: "light",
-              label: "Pearl",
-              swatch: ECLIPSE_PALETTES.light.swatch[0],
-              swatchRingClassName: "ring-black/25",
-            },
-          ]}
-          className="shrink-0 bg-background"
-          buttonClassName="h-9 px-4"
-        />
-      </div>
-
-      <div key={browseMode} className="koka-tab-in mt-5 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
+      <div key={browseMode} className="koka-tab-in mt-8 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
         {visibleThemes.map((preset) => {
           const active = !customTheme && themeId === preset.id;
           return (

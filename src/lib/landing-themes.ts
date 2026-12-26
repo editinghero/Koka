@@ -31,7 +31,6 @@ export type FontPreset = {
   url?: string;
 };
 
-export const ECLIPSE_THEME_ID = "eclipse";
 export const FONT_CSS_CACHE_PREFIX = "koka:landing:font-css:";
 
 export const RADIUS_CHOICES: { label: string; value: number }[] = [
@@ -40,25 +39,6 @@ export const RADIUS_CHOICES: { label: string; value: number }[] = [
   { label: "Round", value: 1.0 },
   { label: "Pill", value: 1.5 },
 ];
-
-export const ECLIPSE_PALETTES: Record<ThemeMode, ThemePreset> = {
-  dark: {
-    id: ECLIPSE_THEME_ID,
-    label: "Eclipse Graphite",
-    hint: "Dark graphite & warm gold",
-    mode: "dark",
-    swatch: ["#0e0e0f", "#1b1a1b", "#ecc99c"],
-    barColor: "#0e0e0f",
-  },
-  light: {
-    id: ECLIPSE_THEME_ID,
-    label: "Eclipse Pearl",
-    hint: "Warm pearl & bronze",
-    mode: "light",
-    swatch: ["#f4f1ec", "#fcfaf7", "#80531e"],
-    barColor: "#f4f1ec",
-  },
-};
 
 export const DARK_THEMES: ThemePreset[] = [
   {
@@ -340,10 +320,12 @@ const CUSTOM_VARS = [
 ] as const;
 
 export function findThemeById(id: string, mode: ThemeMode = "dark"): ThemePreset {
-  if (id === ECLIPSE_THEME_ID) {
-    return ECLIPSE_PALETTES[mode];
-  }
-  return ALL_THEMES.find((t) => t.id === id) ?? ECLIPSE_PALETTES.dark;
+  return (
+    ALL_THEMES.find((t) => t.id === id) ??
+    (mode === "dark" ? DARK_THEMES : LIGHT_THEMES).find(
+      (t) => t.id === (mode === "dark" ? "umi" : "paper"),
+    )!
+  );
 }
 
 export function pickNextTheme(
@@ -352,11 +334,9 @@ export function pickNextTheme(
   poolMode?: ThemeMode,
 ): { id: string; mode: ThemeMode } {
   const fullDark: { id: string; mode: ThemeMode }[] = [
-    { id: ECLIPSE_THEME_ID, mode: "dark" },
     ...DARK_THEMES.map((t) => ({ id: t.id, mode: "dark" as const })),
   ];
   const fullLight: { id: string; mode: ThemeMode }[] = [
-    { id: ECLIPSE_THEME_ID, mode: "light" },
     ...LIGHT_THEMES.map((t) => ({ id: t.id, mode: "light" as const })),
   ];
   const pool =

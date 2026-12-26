@@ -144,7 +144,7 @@ export function LandingFeaturesBento() {
               28 built-in palettes + custom builder
             </h3>
             <p className="mt-3 text-sm leading-relaxed text-muted-foreground">
-              Pick from dark and light themes including Eclipse Graphite and Pearl, or build and export your own four-color theme with adjustable corner radius.
+              Pick from dark and light themes, or build and export your own four-color theme with adjustable corner radius.
             </p>
           </div>
           <div className="mt-6 flex items-center gap-2 text-xs text-muted-foreground">
