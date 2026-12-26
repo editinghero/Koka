@@ -162,20 +162,16 @@ function hydrateFromCache() {
     const parsed = raw ? (JSON.parse(raw) as Partial<State>) : {};
     state = {
       ...state,
-      user: parsed.user ?? null,
+      user: null,
       settings: {
         ...DEFAULT_SETTINGS,
         ...(parsed.settings ?? {}),
         ...(rawFont ? { font: rawFont } : {}),
       },
       mode: parsed.mode === "MANGA" ? "MANGA" : "ANIME",
-      library: parsed.library ?? EMPTY_LIBRARY,
-      notes: parsed.notes ?? EMPTY_NOTES,
-      userProfile: parsed.userProfile ?? null,
     };
     applyThemeFromSettings(state.settings);
   } catch {
-    /* corrupt cache — ignore */
   }
 }
 
@@ -195,7 +191,6 @@ export function clearCache() {
 
 let bootPromise: Promise<void> | null = null;
 
-/** Loads the signed-in user's data from the database. Safe to call often. */
 export function boot(force = false): Promise<void> {
   if (typeof window === "undefined") return Promise.resolve();
   hydrateFromCache();
@@ -203,7 +198,16 @@ export function boot(force = false): Promise<void> {
   bootPromise = getBootstrap()
     .then((data) => {
       if (!data.user) {
-        setState({ ready: true, user: null }, false);
+        setState(
+          {
+            ready: true,
+            user: null,
+            library: EMPTY_LIBRARY,
+            notes: EMPTY_NOTES,
+            userProfile: null,
+          },
+          true,
+        );
         return;
       }
       const fontFromData = data.settings?.font;
@@ -228,7 +232,7 @@ export function boot(force = false): Promise<void> {
         mode: data.mode,
         library: data.library,
         notes: data.notes,
-        userProfile: data.userProfile ?? state.userProfile ?? null,
+        userProfile: data.userProfile ?? null,
       });
       applyThemeFromSettings(updatedSettings);
 
@@ -245,7 +249,18 @@ export function boot(force = false): Promise<void> {
         }).catch(fail);
       }
     })
-    .catch(() => setState({ ready: true }, false));
+    .catch(() =>
+      setState(
+        {
+          ready: true,
+          user: null,
+          library: EMPTY_LIBRARY,
+          notes: EMPTY_NOTES,
+          userProfile: null,
+        },
+        false,
+      ),
+    );
   return bootPromise;
 }
 

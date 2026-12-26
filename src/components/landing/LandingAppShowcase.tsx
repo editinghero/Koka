@@ -136,7 +136,7 @@ export function LandingAppShowcase({ selected, onSelect, activeTheme }: LandingA
   const [slideDir, setSlideDir] = useState<"right" | "left">("right");
 
   const activeIndex = SHOWCASES.findIndex((s) => s.id === selected);
-  const current = SHOWCASES[activeIndex >= 0 ? activeIndex : 0];
+  const current = SHOWCASES[activeIndex >= 0 ? activeIndex : 0]!;
 
   function selectShowcase(id: ShowcaseId) {
     if (id === selected) return;
@@ -147,12 +147,12 @@ export function LandingAppShowcase({ selected, onSelect, activeTheme }: LandingA
 
   function goPrev() {
     setSlideDir("left");
-    onSelect(SHOWCASES[(activeIndex - 1 + SHOWCASES.length) % SHOWCASES.length].id);
+    onSelect(SHOWCASES[(activeIndex - 1 + SHOWCASES.length) % SHOWCASES.length]!.id);
   }
 
   function goNext() {
     setSlideDir("right");
-    onSelect(SHOWCASES[(activeIndex + 1) % SHOWCASES.length].id);
+    onSelect(SHOWCASES[(activeIndex + 1) % SHOWCASES.length]!.id);
   }
 
   function handleDownloadSample() {

@@ -50,7 +50,7 @@ function readInitialTheme(mode: ThemeMode): string {
   } catch {
     void 0;
   }
-  return ECLIPSE_THEME_ID;
+  return mode === "dark" ? "umi" : "paper";
 }
 
 function readInitialFont(): FontId {
@@ -156,7 +156,6 @@ function LandingPage() {
     runThemeRevealTransition(
       () => {
         applyThemeAttributes(nextId, nextMode, fontId, null);
-        applyThemeAttributes(nextId, nextMode, fontId, null);
         setCustomTheme(null);
         setThemeId(nextId);
         setThemeMode(nextMode);
@@ -171,7 +170,6 @@ function LandingPage() {
       runThemeRevealTransition(
         () => {
           applyThemeAttributes(themeId, draft.mode, fontId, draft);
-          applyThemeAttributes(themeId, draft.mode, fontId, draft);
           setCustomTheme(draft);
           setThemeMode(draft.mode);
         },
@@ -181,7 +179,6 @@ function LandingPage() {
       return;
     }
     applyThemeAttributes(themeId, draft.mode, fontId, draft);
-    applyThemeAttributes(themeId, draft.mode, fontId, draft);
     setCustomTheme(draft);
     setThemeMode(draft.mode);
   }
@@ -189,7 +186,6 @@ function LandingPage() {
   function handleClearCustom(trigger?: HTMLElement | null) {
     runThemeRevealTransition(
       () => {
-        applyThemeAttributes(themeId, themeMode, fontId, null);
         applyThemeAttributes(themeId, themeMode, fontId, null);
         setCustomTheme(null);
       },
@@ -202,7 +198,6 @@ function LandingPage() {
     const next = pickNextTheme(themeId, themeMode);
     runThemeRevealTransition(
       () => {
-        applyThemeAttributes(next.id, next.mode, fontId, null);
         applyThemeAttributes(next.id, next.mode, fontId, null);
         setCustomTheme(null);
         setThemeId(next.id);
@@ -219,6 +214,7 @@ function LandingPage() {
         initialTab={authMode}
         onBack={() => setAuthMode(null)}
         onSuccess={() => {
+          applyThemeFromSettings();
           void navigate({ to: "/", replace: true });
         }}
       />
@@ -323,7 +319,7 @@ function LandingPage() {
                   className="koka-float-delayed group relative z-0 -mr-14 hidden w-44 -rotate-6 overflow-hidden rounded-[1.85rem] border border-border bg-surface p-1 shadow-[var(--shadow-soft)] transition-[transform,border-color,z-index] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] hover:z-30 hover:-translate-y-2 hover:-rotate-2 hover:border-primary/60 sm:block md:w-48"
                 >
                   <div className="overflow-hidden rounded-[1.5rem] bg-background">
-                    {heroImgFailed.detail ? (
+                    {heroImgFailed["detail"] ? (
                       <div className="flex aspect-[1080/2236] items-center justify-center bg-surface-2 text-xs text-muted-foreground">
                         Detail
                       </div>
@@ -348,7 +344,7 @@ function LandingPage() {
                   className="koka-float group relative z-20 w-60 overflow-hidden rounded-[2.25rem] border-2 border-primary/45 bg-background p-1.5 shadow-[var(--shadow-lift)] transition-[transform,border-color] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] hover:-translate-y-2 hover:border-primary/80 sm:w-64"
                 >
                   <div className="overflow-hidden rounded-[1.85rem] bg-surface">
-                    {heroImgFailed.discover ? (
+                    {heroImgFailed["discover"] ? (
                       <div className="flex aspect-[1080/2236] flex-col items-center justify-center gap-2 bg-surface-2">
                         <KokaMark size={36} className="text-primary" />
                         <span className="text-xs text-muted-foreground">Discover</span>
@@ -374,7 +370,7 @@ function LandingPage() {
                   className="koka-float-delayed group relative z-0 -ml-14 hidden w-44 rotate-6 overflow-hidden rounded-[1.85rem] border border-border bg-surface p-1 shadow-[var(--shadow-soft)] transition-[transform,border-color,z-index] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] hover:z-30 hover:-translate-y-2 hover:rotate-2 hover:border-primary/60 sm:block md:w-48"
                 >
                   <div className="overflow-hidden rounded-[1.5rem] bg-background">
-                    {heroImgFailed.dashboard ? (
+                    {heroImgFailed["dashboard"] ? (
                       <div className="flex aspect-[1080/2236] items-center justify-center bg-surface-2 text-xs text-muted-foreground">
                         Dashboard
                       </div>

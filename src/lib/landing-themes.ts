@@ -343,7 +343,11 @@ export function findThemeById(id: string, mode: ThemeMode = "dark"): ThemePreset
   if (id === ECLIPSE_THEME_ID) {
     return ECLIPSE_PALETTES[mode];
   }
-  return ALL_THEMES.find((t) => t.id === id) ?? ECLIPSE_PALETTES.dark;
+  const matched = ALL_THEMES.find((t) => t.id === id);
+  if (matched) return matched;
+  return mode === "dark"
+    ? (DARK_THEMES.find((t) => t.id === "umi") ?? DARK_THEMES[0]!)
+    : (LIGHT_THEMES.find((t) => t.id === "paper") ?? LIGHT_THEMES[0]!);
 }
 
 export function pickNextTheme(
@@ -366,7 +370,7 @@ export function pickNextTheme(
         ? fullLight
         : [...fullDark, ...fullLight];
   const idx = pool.findIndex((p) => p.id === currentId && p.mode === currentMode);
-  return pool[(idx + 1) % pool.length];
+  return pool[(idx + 1) % pool.length]!;
 }
 
 function contrastText(hex: string): string {
@@ -391,7 +395,9 @@ export function applyCustomThemeVars(custom: CustomThemeDraft) {
   if (typeof document === "undefined") return;
   const root = document.documentElement;
   root.classList.toggle("dark", custom.mode === "dark");
-  root.dataset.theme = "custom";
+  root.dataset["theme"] = "custom";
+  root.dataset["ecTheme"] = custom.mode;
+  delete root.dataset["eclipse"];
   root.style.setProperty("--background", custom.bg);
   root.style.setProperty("--surface", custom.surface);
   root.style.setProperty(
@@ -437,7 +443,8 @@ export function applyThemeAttributes(
 ) {
   if (typeof document === "undefined") return;
   const root = document.documentElement;
-  root.dataset.font = fontId;
+  root.dataset["font"] = fontId;
+  document.getElementById("koka-custom-theme")?.remove();
 
   if (customTheme) {
     applyCustomThemeVars(customTheme);
@@ -447,7 +454,13 @@ export function applyThemeAttributes(
   clearCustomThemeVars();
   const theme = findThemeById(themeId, mode);
   root.classList.toggle("dark", theme.mode === "dark");
-  root.dataset.theme = theme.id;
+  root.dataset["theme"] = theme.id;
+  root.dataset["ecTheme"] = theme.mode;
+  if (theme.id === ECLIPSE_THEME_ID) {
+    root.dataset["eclipse"] = "true";
+  } else {
+    delete root.dataset["eclipse"];
+  }
 
   const meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
   if (meta) {
@@ -494,7 +507,7 @@ export function runThemeRevealTransition(
   );
   root.style.setProperty("--ec-origin", `${x}px ${y}px`);
   root.style.setProperty("--ec-reach", `${Math.ceil(radius)}px`);
-  root.dataset.ecShifting = variant;
+  root.dataset["ecShifting"] = variant;
   const prev = document.querySelector("[data-ec-origin]");
   prev?.removeAttribute("data-ec-origin");
   const hasOwnVtName = Boolean(trigger?.style.viewTransitionName);
@@ -516,7 +529,7 @@ export function runThemeRevealTransition(
     if (activeThemeTransition !== current) return;
     activeThemeTransition = null;
     trigger?.removeAttribute("data-ec-origin");
-    delete root.dataset.ecShifting;
+    delete root.dataset["ecShifting"];
     root.style.removeProperty("--ec-origin");
     root.style.removeProperty("--ec-reach");
   });

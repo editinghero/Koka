@@ -264,7 +264,8 @@ function AuthGate({ children }: { children: ReactNode }) {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const navigate = useNavigate();
   const [locked, setLocked] = useState(() => isLocked());
-  const isLandingRoute = pathname === "/landing";
+  const normalizedPath = pathname.replace(/\/+$/, "") || "/";
+  const isLandingRoute = normalizedPath === "/landing";
 
   useEffect(() => {
     applyThemeFromSettings();
@@ -285,27 +286,27 @@ function AuthGate({ children }: { children: ReactNode }) {
     }
   }, [ready, user, isLandingRoute, navigate]);
 
-  if (!user && !isLandingRoute) {
-    return <SplashScreen hold />;
-  }
-
-  if (!user && isLandingRoute) {
+  if (isLandingRoute) {
     return (
       <>
-        <SplashScreen hold={false} />
-        <Outlet />
+        <SplashScreen hold={!ready} />
+        {ready ? <Outlet /> : null}
       </>
     );
   }
 
-  if (user && isLandingRoute) {
-    return <Outlet />;
+  if (!ready || !user) {
+    return (
+      <>
+        <SplashScreen hold />
+      </>
+    );
   }
 
   if (locked) {
     return (
       <>
-        <SplashScreen />
+        <SplashScreen hold={false} />
         <PinLock
           onUnlocked={() => setLocked(false)}
           onLockout={() => {

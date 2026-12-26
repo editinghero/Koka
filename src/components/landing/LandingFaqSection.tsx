@@ -5,7 +5,7 @@ import { useReveal } from "@/lib/use-reveal";
 
 export function LandingFaqSection() {
   const { ref, visible } = useReveal<HTMLElement>();
-  const [openId, setOpenId] = useState<string | null>(FAQ_ITEMS[0].id);
+  const [openId, setOpenId] = useState<string | null>(FAQ_ITEMS[0]?.id ?? null);
 
   return (
     <section

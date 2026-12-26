@@ -86,8 +86,9 @@ export function LandingThemeStudio({
       return;
     }
     const pool = next === "dark" ? DARK_THEMES : LIGHT_THEMES;
-    if (!pool.some((t) => t.id === themeId)) {
-      scheduleThemeSwitch(() => onSelectPreset(pool[0].id, next, trigger));
+    const fallback = pool[0];
+    if (fallback && !pool.some((t) => t.id === themeId)) {
+      scheduleThemeSwitch(() => onSelectPreset(fallback.id, next, trigger));
     }
   }
 
