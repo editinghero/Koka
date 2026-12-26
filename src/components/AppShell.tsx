@@ -459,10 +459,10 @@ export function AppShell({ children }: { children: ReactNode }) {
     return mountEclipseEnhancements({ selects: true, segmented: false });
   }, []);
 
+  // Sliding pill for every switcher, in all themes
   useEffect(() => {
-    if (!eclipseActive) return;
     return mountEclipseEnhancements({ selects: false, segmented: true });
-  }, [eclipseActive]);
+  }, []);
 
   useEffect(() => {
     if (typeof window !== "undefined" && !pathname.startsWith("/anime/")) {
@@ -742,7 +742,26 @@ export function AppShell({ children }: { children: ReactNode }) {
       </div>
 
       <nav className="fixed inset-x-0 bottom-0 z-50 flex justify-center px-4 pb-[max(0.75rem,env(safe-area-inset-bottom))] md:hidden">
-        <div className="flex w-full max-w-sm items-center justify-between gap-1 rounded-full border border-border/80 glass-bottom-bar px-2 py-1.5 shadow-[var(--shadow-soft)] will-change-transform">
+        <div className="relative flex w-full max-w-sm items-center justify-between gap-1 rounded-full border border-border/80 glass-bottom-bar px-2 py-1.5 shadow-[var(--shadow-soft)] will-change-transform">
+          {(() => {
+            const count = BOTTOM_NAV.length + 1;
+            const index = sheetOpen
+              ? BOTTOM_NAV.length
+              : BOTTOM_NAV.findIndex((item) =>
+                  item.to === "/" ? pathname === "/" : pathname.startsWith(item.to),
+                );
+            return (
+              <span
+                aria-hidden="true"
+                className="pointer-events-none absolute top-1.5 bottom-1.5 left-2 rounded-full bg-primary transition-[transform,opacity] duration-300 ease-[cubic-bezier(0.2,0.7,0.2,1)]"
+                style={{
+                  width: `calc((100% - 1rem - ${(count - 1) * 0.25}rem) / ${count})`,
+                  transform: `translateX(calc(${Math.max(index, 0)} * (100% + 0.25rem)))`,
+                  opacity: index < 0 ? 0 : 1,
+                }}
+              />
+            );
+          })()}
           {BOTTOM_NAV.map((item) => {
             const active =
               item.to === "/" ? pathname === "/" : pathname.startsWith(item.to);
@@ -753,9 +772,9 @@ export function AppShell({ children }: { children: ReactNode }) {
                 aria-label={item.label}
                 onClick={() => setSheetOpen(false)}
                 className={cn(
-                  "flex flex-1 flex-col items-center gap-0.5 rounded-full py-1 text-[11px] font-medium transition-all duration-200",
+                  "relative flex flex-1 flex-col items-center gap-0.5 rounded-full py-1 text-[11px] font-medium transition-all duration-200",
                   active
-                    ? "bg-primary text-primary-foreground font-semibold"
+                    ? "text-primary-foreground font-semibold"
                     : "text-muted-foreground hover:text-foreground active:scale-95",
                 )}
               >
@@ -769,9 +788,9 @@ export function AppShell({ children }: { children: ReactNode }) {
             aria-label={sheetOpen ? "Close menu" : "More"}
             aria-expanded={sheetOpen}
             className={cn(
-              "flex flex-1 flex-col items-center gap-0.5 rounded-full py-1 text-[11px] font-medium transition-all duration-200",
+              "relative flex flex-1 flex-col items-center gap-0.5 rounded-full py-1 text-[11px] font-medium transition-all duration-200",
               sheetOpen
-                ? "bg-primary text-primary-foreground font-semibold"
+                ? "text-primary-foreground font-semibold"
                 : "text-muted-foreground hover:text-foreground active:scale-95",
             )}
           >

@@ -2486,3 +2486,34 @@ a:hover .koka-logo-mark {
     color 200ms cubic-bezier(0.22, 1, 0.36, 1),
     transform 150ms cubic-bezier(0.22, 1, 0.36, 1) !important;
 }
+
+/* Sliding switcher pill (Eclipse has its own look in eclipse.css) */
+:root:not([data-theme="eclipse"]) [data-ec-segmented="true"] {
+  position: relative;
+  isolation: isolate;
+}
+:root:not([data-theme="eclipse"]) [data-ec-segmented="true"] > button {
+  position: relative;
+  z-index: 1;
+}
+:root:not([data-theme="eclipse"]) [data-ec-segmented="true"] > button[data-ec-seg-active="true"] {
+  background: transparent !important;
+  border-color: transparent !important;
+  box-shadow: none !important;
+  color: var(--primary-foreground) !important;
+}
+:root:not([data-theme="eclipse"]) .ec-seg-glider {
+  position: absolute;
+  top: 0;
+  left: 0;
+  pointer-events: none;
+  background: var(--primary);
+  box-shadow: var(--shadow-soft);
+  transition:
+    transform 300ms cubic-bezier(0.2, 0.7, 0.2, 1),
+    width 300ms cubic-bezier(0.2, 0.7, 0.2, 1),
+    height 300ms cubic-bezier(0.2, 0.7, 0.2, 1);
+}
+@media (prefers-reduced-motion: reduce) {
+  .ec-seg-glider { transition: none !important; }
+}

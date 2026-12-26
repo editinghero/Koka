@@ -130,29 +130,23 @@ function isSegmentedTrack(el: HTMLElement): boolean {
   }
 
   const buttons = getDirectButtons(el);
-  if (buttons.length < 2 || buttons.length > 8) {
+  if (buttons.length < 2 || buttons.length > 24) {
     return false;
   }
 
   for (const btn of buttons) {
-    if (btn.classList.contains("p-3") || btn.classList.contains("text-left")) {
+    // Skip option cards and rows of shadcn action buttons (dialog footers etc.)
+    if (
+      btn.classList.contains("p-3") ||
+      btn.classList.contains("text-left") ||
+      btn.classList.contains("focus-visible:ring-1")
+    ) {
       return false;
     }
   }
 
-  const role = el.getAttribute("role");
-  const isRoleTrack = role === "tablist" || role === "radiogroup";
-  const hasTightBox =
-    el.classList.contains("border") &&
-    (el.classList.contains("p-0.5") ||
-      el.classList.contains("p-1") ||
-      el.classList.contains("p-1.5"));
-
-  if (!isRoleTrack && !hasTightBox) {
-    return false;
-  }
-
-  return buttons.some((b) => isActiveSegmentedButton(b));
+  // Exactly one selected: leaves multi-select chip groups alone
+  return buttons.filter((b) => isActiveSegmentedButton(b)).length === 1;
 }
 
 export function mountEclipseEnhancements(options?: {
@@ -623,6 +617,7 @@ export function mountEclipseEnhancements(options?: {
       if (skipAnim) {
         glider.style.transition = "none";
       }
+      glider.style.borderRadius = getComputedStyle(activeBtn).borderRadius;
       glider.style.width = `${w}px`;
       glider.style.height = `${h}px`;
       glider.style.transform = `translate3d(${x}px, ${y}px, 0)`;
@@ -712,9 +707,10 @@ export function mountEclipseEnhancements(options?: {
         }
       }
 
-      const candidates = document.querySelectorAll<HTMLElement>(
-        '[role="tablist"], [role="radiogroup"], div.border',
-      );
+      const candidates = new Set<HTMLElement>();
+      document.querySelectorAll("button").forEach((btn) => {
+        if (btn.parentElement) candidates.add(btn.parentElement);
+      });
       candidates.forEach((el) => {
         if (!segRecords.has(el) && isSegmentedTrack(el)) {
           enhanceSegmentedTrack(el);
