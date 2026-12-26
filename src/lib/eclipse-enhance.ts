@@ -81,7 +81,7 @@ function getDirectButtons(el: HTMLElement): HTMLButtonElement[] {
   for (let i = 0; i < el.children.length; i++) {
     const child = el.children[i];
     if (!child) continue;
-    if (child instanceof HTMLElement && child.classList.contains("ec-seg-glider")) {
+    if (child instanceof HTMLElement && (child.classList.contains("ec-seg-glider") || child.dataset["segLabel"])) {
       continue;
     }
     if (child.tagName !== "BUTTON") {
@@ -100,7 +100,7 @@ function isActiveSegmentedButton(btn: HTMLButtonElement): boolean {
   ) {
     return true;
   }
-  return btn.classList.contains("bg-primary");
+  return btn.classList.contains("bg-primary") || btn.classList.contains("bg-destructive");
 }
 
 function isSegmentedTrack(el: HTMLElement): boolean {
@@ -618,6 +618,7 @@ export function mountEclipseEnhancements(options?: {
         glider.style.transition = "none";
       }
       glider.style.borderRadius = getComputedStyle(activeBtn).borderRadius;
+      glider.dataset["danger"] = String(activeBtn.classList.contains("bg-destructive"));
       glider.style.width = `${w}px`;
       glider.style.height = `${h}px`;
       glider.style.transform = `translate3d(${x}px, ${y}px, 0)`;

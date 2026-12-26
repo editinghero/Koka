@@ -372,7 +372,7 @@ function SeasonsPage() {
 
         {/* Category / Genre Pills (with Adult 18+ placed at the very last) */}
         <div className="flex items-center gap-1.5 overflow-x-auto pb-1 scrollbar-none text-xs">
-          <span className="shrink-0 font-medium text-foreground text-[11px]">
+          <span data-seg-label="true" className="shrink-0 font-medium text-foreground text-[11px]">
             Category:
           </span>
           {CATEGORIES.map((c) => {

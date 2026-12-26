@@ -2517,3 +2517,45 @@ a:hover .koka-logo-mark {
 @media (prefers-reduced-motion: reduce) {
   .ec-seg-glider { transition: none !important; }
 }
+
+/* Draggable switcher pill */
+.koka-mode-switch,
+[data-drag-nav],
+[data-ec-segmented="true"] {
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+}
+.koka-mode-switch > *,
+[data-drag-nav] > *,
+[data-ec-segmented="true"] > [data-ec-seg-active="true"] {
+  touch-action: none;
+  -webkit-user-drag: none;
+}
+.koka-mode-glider,
+.koka-nav-glider,
+.ec-seg-glider {
+  transition-property: transform, translate, width, height, margin, scale, opacity !important;
+  transition-duration: 300ms !important;
+}
+[data-dragging] > .koka-mode-glider,
+[data-dragging] > .koka-nav-glider,
+[data-dragging] > .ec-seg-glider {
+  transition-property: scale !important;
+  scale: 1.08;
+}
+[data-dragging][data-dragging][data-dragging][data-dragging][data-dragging] > :is(button, a) {
+  color: var(--muted-foreground) !important;
+}
+[data-dragging][data-dragging][data-dragging][data-dragging][data-dragging] > :is(button, a)[data-drag-over] {
+  color: var(--primary-foreground) !important;
+}
+:root[data-theme="eclipse"] [data-dragging][data-dragging][data-dragging][data-dragging][data-dragging] > :is(button, a)[data-drag-over] {
+  color: var(--ec-text) !important;
+}
+:root:not([data-theme="eclipse"]) .ec-seg-glider[data-danger="true"] {
+  background: var(--destructive);
+}
+:root:not([data-theme="eclipse"]) [data-ec-segmented="true"] > button.bg-destructive[data-ec-seg-active="true"] {
+  color: var(--destructive-foreground) !important;
+}
