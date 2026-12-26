@@ -596,7 +596,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                   data-testid="desktop-topbar-toggle"
                   data-pressing={logoPressing ? "true" : "false"}
                   className={cn(
-                    "koka-island-logo-btn relative flex h-9 w-9 shrink-0 touch-none select-none items-center justify-center rounded-full bg-transparent text-primary transition-transform duration-200 hover:bg-primary/10",
+                    "koka-island-logo-btn relative flex h-9 w-9 shrink-0 touch-none select-none items-center justify-center rounded-full bg-transparent text-primary transition-transform duration-200 hover:opacity-85",
                     logoPressing ? "scale-90 opacity-85" : "",
                   )}
                 >
@@ -673,7 +673,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                   data-testid="mobile-topbar-toggle"
                   data-pressing={logoPressing ? "true" : "false"}
                   className={cn(
-                    "koka-island-logo-btn relative flex h-9 w-9 shrink-0 touch-none select-none items-center justify-center rounded-full bg-transparent text-primary transition-transform duration-200 hover:bg-primary/10",
+                    "koka-island-logo-btn relative flex h-9 w-9 shrink-0 touch-none select-none items-center justify-center rounded-full bg-transparent text-primary transition-transform duration-200 hover:opacity-85",
                     logoPressing ? "scale-90 opacity-85" : "",
                   )}
                 >

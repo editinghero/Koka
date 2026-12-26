@@ -12,6 +12,7 @@ import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as ImportRouteImport } from './routes/import'
 import { Route as InsightsRouteImport } from './routes/insights'
+import { Route as LandingRouteImport } from './routes/landing'
 import { Route as LibraryRouteImport } from './routes/library'
 import { Route as NewsRouteImport } from './routes/news'
 import { Route as NotesRouteImport } from './routes/notes'
@@ -32,6 +33,11 @@ const ImportRoute = ImportRouteImport.update({
 const InsightsRoute = InsightsRouteImport.update({
   id: '/insights',
   path: '/insights',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const LandingRoute = LandingRouteImport.update({
+  id: '/landing',
+  path: '/landing',
   getParentRoute: () => rootRouteImport,
 } as any)
 const LibraryRoute = LibraryRouteImport.update({
@@ -69,6 +75,7 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/import': typeof ImportRoute
   '/insights': typeof InsightsRoute
+  '/landing': typeof LandingRoute
   '/library': typeof LibraryRoute
   '/news': typeof NewsRoute
   '/notes': typeof NotesRoute
@@ -80,6 +87,7 @@ export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/import': typeof ImportRoute
   '/insights': typeof InsightsRoute
+  '/landing': typeof LandingRoute
   '/library': typeof LibraryRoute
   '/news': typeof NewsRoute
   '/notes': typeof NotesRoute
@@ -92,6 +100,7 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/import': typeof ImportRoute
   '/insights': typeof InsightsRoute
+  '/landing': typeof LandingRoute
   '/library': typeof LibraryRoute
   '/news': typeof NewsRoute
   '/notes': typeof NotesRoute
@@ -105,6 +114,7 @@ export interface FileRouteTypes {
     | '/'
     | '/import'
     | '/insights'
+    | '/landing'
     | '/library'
     | '/news'
     | '/notes'
@@ -116,6 +126,7 @@ export interface FileRouteTypes {
     | '/'
     | '/import'
     | '/insights'
+    | '/landing'
     | '/library'
     | '/news'
     | '/notes'
@@ -127,6 +138,7 @@ export interface FileRouteTypes {
     | '/'
     | '/import'
     | '/insights'
+    | '/landing'
     | '/library'
     | '/news'
     | '/notes'
@@ -139,6 +151,7 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   ImportRoute: typeof ImportRoute
   InsightsRoute: typeof InsightsRoute
+  LandingRoute: typeof LandingRoute
   LibraryRoute: typeof LibraryRoute
   NewsRoute: typeof NewsRoute
   NotesRoute: typeof NotesRoute
@@ -168,6 +181,13 @@ declare module '@tanstack/react-router' {
       path: '/insights'
       fullPath: '/insights'
       preLoaderRoute: typeof InsightsRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/landing': {
+      id: '/landing'
+      path: '/landing'
+      fullPath: '/landing'
+      preLoaderRoute: typeof LandingRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/library': {
@@ -219,6 +239,7 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   ImportRoute: ImportRoute,
   InsightsRoute: InsightsRoute,
+  LandingRoute: LandingRoute,
   LibraryRoute: LibraryRoute,
   NewsRoute: NewsRoute,
   NotesRoute: NotesRoute,

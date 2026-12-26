@@ -2237,3 +2237,252 @@ button:not(:disabled):active,
   animation: koka-search-pulse 1.5s cubic-bezier(0.2, 0.7, 0.2, 1);
 }
 
+
+
+:root.dark[data-theme="eclipse"] {
+  --ec-active-chip: #f7f5f2;
+  --ec-active-chip-fg: #181410;
+}
+
+:root:not(.dark)[data-theme="eclipse"] {
+  --ec-active-chip: #1e1916;
+  --ec-active-chip-fg: #fcfaf7;
+}
+
+.koka-active-toggle {
+  background-color: var(--primary);
+  color: var(--primary-foreground);
+  border-color: transparent;
+}
+
+:root[data-theme="eclipse"] .koka-active-toggle {
+  background-color: var(--ec-active-chip);
+  color: var(--ec-active-chip-fg);
+  border-color: transparent;
+}
+
+.koka-surface-radius {
+  border-radius: var(--radius);
+}
+
+@utility glass-floating {
+  background-color: color-mix(in srgb, var(--background) 68%, transparent);
+  -webkit-backdrop-filter: blur(36px) saturate(190%);
+  backdrop-filter: blur(36px) saturate(190%);
+}
+
+@keyframes koka-enter {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 16px, 0) scale(0.985);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes koka-tab-in {
+  from {
+    opacity: 0;
+    transform: translate3d(0, 10px, 0) scale(0.99);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes koka-slide-in-right {
+  from {
+    opacity: 0;
+    transform: translate3d(14px, 0, 0) scale(0.992);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes koka-slide-in-left {
+  from {
+    opacity: 0;
+    transform: translate3d(-14px, 0, 0) scale(0.992);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+}
+
+@keyframes koka-float {
+  0%, 100% {
+    transform: translate3d(0, 0, 0);
+  }
+  50% {
+    transform: translate3d(0, -8px, 0);
+  }
+}
+
+@keyframes koka-drift {
+  0%, 100% {
+    transform: translate3d(0, 0, 0) scale(1);
+  }
+  50% {
+    transform: translate3d(18px, -14px, 0) scale(1.06);
+  }
+}
+
+.koka-enter {
+  animation: koka-enter 380ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.koka-enter-delay-1 {
+  animation: koka-enter 440ms cubic-bezier(0.22, 1, 0.36, 1) 80ms both;
+}
+
+.koka-tab-in {
+  animation: koka-tab-in 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.koka-tab-slide-right {
+  animation: koka-slide-in-right 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.koka-tab-slide-left {
+  animation: koka-slide-in-left 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.koka-photo-slide {
+  transition:
+    opacity 320ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 360ms cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: opacity, transform;
+}
+
+.koka-sliding-pill {
+  transition:
+    transform 260ms cubic-bezier(0.22, 1, 0.36, 1),
+    width 260ms cubic-bezier(0.22, 1, 0.36, 1),
+    height 260ms cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: transform, width, height;
+}
+
+.koka-sliding-tab {
+  color: var(--muted-foreground);
+  transition:
+    color 200ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 150ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.koka-sliding-tab:hover {
+  color: var(--foreground);
+}
+
+.koka-sliding-tab[aria-selected="true"] {
+  color: var(--primary-foreground);
+}
+
+:root[data-theme="eclipse"] .koka-sliding-tab[aria-selected="true"] {
+  color: var(--ec-active-chip-fg);
+}
+
+.koka-reveal {
+  opacity: 0;
+  transform: translate3d(0, 20px, 0);
+  transition:
+    opacity 460ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 460ms cubic-bezier(0.22, 1, 0.36, 1);
+  will-change: opacity, transform;
+}
+
+.koka-reveal-in {
+  opacity: 1;
+  transform: translate3d(0, 0, 0);
+}
+
+.koka-float {
+  animation: koka-float 6.5s ease-in-out infinite;
+}
+
+.koka-float-delayed {
+  animation: koka-float 7.5s ease-in-out 1.1s infinite;
+}
+
+.koka-orb {
+  animation: koka-drift 14s ease-in-out infinite;
+}
+
+.koka-orb-alt {
+  animation: koka-drift 18s ease-in-out infinite reverse;
+}
+
+.koka-card-hover {
+  transition:
+    transform 190ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 190ms ease,
+    background-color 190ms ease,
+    box-shadow 220ms ease;
+}
+
+.koka-card-hover:hover {
+  transform: translate3d(0, -3px, 0);
+  border-color: color-mix(in srgb, var(--primary) 48%, transparent);
+}
+
+.koka-logo-mark {
+  transition: transform 220ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+a:hover .koka-logo-mark {
+  transform: scale(1.1);
+}
+
+.koka-mobile-menu {
+  display: grid;
+  grid-template-rows: 0fr;
+  pointer-events: none;
+  visibility: hidden;
+  transition:
+    grid-template-rows 260ms cubic-bezier(0.22, 1, 0.36, 1),
+    visibility 0s linear 260ms;
+}
+
+.koka-mobile-menu[data-open="true"] {
+  grid-template-rows: 1fr;
+  pointer-events: auto;
+  visibility: visible;
+  transition:
+    grid-template-rows 260ms cubic-bezier(0.22, 1, 0.36, 1),
+    visibility 0s linear 0s;
+}
+
+.koka-mobile-menu-inner {
+  overflow: hidden;
+}
+
+.koka-mobile-menu-panel {
+  background-color: color-mix(in srgb, var(--background) 74%, transparent);
+  -webkit-backdrop-filter: blur(36px) saturate(190%);
+  backdrop-filter: blur(36px) saturate(190%);
+  transform: translate3d(0, -10px, 0);
+  transition: transform 260ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.koka-mobile-menu[data-open="true"] .koka-mobile-menu-panel {
+  transform: translate3d(0, 0, 0);
+}
+
+
+:root[data-ec-shifting] .koka-sliding-pill {
+  transition:
+    transform 260ms cubic-bezier(0.22, 1, 0.36, 1),
+    width 260ms cubic-bezier(0.22, 1, 0.36, 1),
+    height 260ms cubic-bezier(0.22, 1, 0.36, 1) !important;
+}
+
+:root[data-ec-shifting] .koka-sliding-tab {
+  transition:
+    color 200ms cubic-bezier(0.22, 1, 0.36, 1),
+    transform 150ms cubic-bezier(0.22, 1, 0.36, 1) !important;
+}

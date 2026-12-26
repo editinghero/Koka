@@ -3,7 +3,9 @@ import {
   Outlet,
   Link,
   createRootRouteWithContext,
+  useNavigate,
   useRouter,
+  useRouterState,
   HeadContent,
   Scripts,
 } from "@tanstack/react-router";
@@ -259,7 +261,10 @@ function RootComponent() {
 
 function AuthGate({ children }: { children: ReactNode }) {
   const { user, ready, reload } = useSession();
+  const pathname = useRouterState({ select: (s) => s.location.pathname });
+  const navigate = useNavigate();
   const [locked, setLocked] = useState(() => isLocked());
+  const isLandingRoute = pathname === "/landing";
 
   useEffect(() => {
     applyThemeFromSettings();
@@ -274,11 +279,28 @@ function AuthGate({ children }: { children: ReactNode }) {
     return () => window.removeEventListener("koka:lock", onLock);
   }, [user]);
 
-  if (!ready && !user) {
-    return <div className="min-h-screen bg-background" />;
+  useEffect(() => {
+    if (ready && !user && !isLandingRoute) {
+      void navigate({ to: "/landing", replace: true });
+    }
+  }, [ready, user, isLandingRoute, navigate]);
+
+  if (!user && !isLandingRoute) {
+    return <SplashScreen hold />;
   }
 
-  if (!user) return <AuthScreen />;
+  if (!user && isLandingRoute) {
+    return (
+      <>
+        <SplashScreen hold={false} />
+        <Outlet />
+      </>
+    );
+  }
+
+  if (user && isLandingRoute) {
+    return <Outlet />;
+  }
 
   if (locked) {
     return (

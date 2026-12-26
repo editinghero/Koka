@@ -1,20 +1,25 @@
 import { useEffect, useState } from "react";
 
-/**
- * First-paint boot screen. Shown while the app hydrates (and on PWA cold
- * start), then fades out. Uses fixed brand colours on purpose — it renders
- * before the theme preset is applied.
- */
-export function SplashScreen() {
+type SplashScreenProps = {
+  hold?: boolean;
+};
+
+export function SplashScreen({ hold = false }: SplashScreenProps) {
   const [done, setDone] = useState(false);
   const [gone, setGone] = useState(false);
 
   useEffect(() => {
+    if (hold) {
+      setDone(false);
+      setGone(false);
+      return;
+    }
+
     let seen = false;
     try {
       seen = sessionStorage.getItem("koka:booted") === "1";
     } catch {
-      /* ignore */
+      void 0;
     }
     if (seen) {
       setDone(true);
@@ -27,16 +32,16 @@ export function SplashScreen() {
       try {
         sessionStorage.setItem("koka:booted", "1");
       } catch {
-        /* ignore */
+        void 0;
       }
     }, 850);
     return () => {
       clearTimeout(a);
       clearTimeout(b);
     };
-  }, []);
+  }, [hold]);
 
-  if (gone) return null;
+  if (gone && !hold) return null;
 
   return (
     <div
@@ -44,8 +49,8 @@ export function SplashScreen() {
       className="fixed inset-0 z-[100] flex items-center justify-center transition-opacity duration-500"
       style={{
         background: "#141414",
-        opacity: done ? 0 : 1,
-        pointerEvents: "none",
+        opacity: done && !hold ? 0 : 1,
+        pointerEvents: hold ? "auto" : "none",
       }}
     >
       <div className="flex flex-col items-center gap-4">

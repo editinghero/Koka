@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Eye, EyeOff, Loader2 } from "lucide-react";
+import { ArrowLeft, Eye, EyeOff, Loader2 } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { KokaMark } from "@/components/KokaMark";
 import { getAuthConfig, signIn, signUp } from "@/lib/auth.functions";
@@ -10,8 +10,16 @@ import { Label } from "@/components/ui/label";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 
-export function AuthScreen() {
-  const [tab, setTab] = useState<"signin" | "signup">("signin");
+export function AuthScreen({
+  initialTab = "signin",
+  onBack,
+  onSuccess,
+}: {
+  initialTab?: "signin" | "signup";
+  onBack?: () => void;
+  onSuccess?: () => void;
+} = {}) {
+  const [tab, setTab] = useState<"signin" | "signup">(initialTab);
   const [email, setEmail] = useState("");
   const [name, setName] = useState("");
   const [password, setPassword] = useState("");
@@ -38,6 +46,7 @@ export function AuthScreen() {
       }
       await boot(true);
       toast.success(isSignup ? "Account created" : "Welcome back");
+      onSuccess?.();
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "Something went wrong");
     } finally {
@@ -55,12 +64,21 @@ export function AuthScreen() {
         <div className="koka-auth-orb-alt absolute -bottom-28 right-1/4 h-72 w-72 rounded-full bg-primary/8 blur-3xl" />
       </div>
 
+      {onBack ? (
+        <button
+          type="button"
+          onClick={onBack}
+          className="fixed top-4 left-4 z-20 inline-flex h-10 items-center gap-1.5 rounded-xl border border-border bg-surface/85 px-3.5 text-sm font-medium text-foreground transition-colors hover:bg-secondary focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary sm:top-6 sm:left-6"
+        >
+          <ArrowLeft className="h-4 w-4" />
+          <span>Back</span>
+        </button>
+      ) : null}
+
       <div className="relative z-10 grid w-full max-w-sm grid-cols-1 items-center gap-6 lg:max-w-4xl lg:grid-cols-[minmax(0,1fr)_minmax(0,420px)] lg:gap-12">
         <div className="koka-auth-enter flex flex-col items-center text-center lg:items-start lg:text-left">
-          <div className="group relative flex h-16 w-16 items-center justify-center rounded-2xl border border-primary/25 bg-primary/10 text-primary shadow-[var(--shadow-soft)] glass-card transition-[transform,box-shadow,border-color] duration-300 ease-[cubic-bezier(0.22,1,0.36,1)] hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-[var(--shadow-lift)] lg:h-20 lg:w-20 lg:rounded-3xl">
-            <KokaMark size={38} className="text-primary lg:hidden" />
-            <KokaMark size={48} className="hidden text-primary lg:block" />
-          </div>
+          <KokaMark size={52} className="text-primary lg:hidden" />
+          <KokaMark size={64} className="hidden text-primary lg:block" />
 
           <h1 className="font-display mt-4 text-3xl font-semibold tracking-tight text-foreground lg:mt-6 lg:text-5xl">
             Koka
