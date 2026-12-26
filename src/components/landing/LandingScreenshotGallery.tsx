@@ -166,7 +166,7 @@ export function LandingScreenshotGallery({ selected, onSelect }: LandingScreensh
   const [slideDir, setSlideDir] = useState<"right" | "left">("right");
 
   const activeIndex = APP_SCREENS.findIndex((s) => s.id === selected);
-  const current = APP_SCREENS[activeIndex >= 0 ? activeIndex : 0]!;
+  const current = APP_SCREENS[activeIndex >= 0 ? activeIndex : 0];
 
   function selectScreen(id: AppScreenId) {
     if (id === selected) return;
@@ -177,12 +177,12 @@ export function LandingScreenshotGallery({ selected, onSelect }: LandingScreensh
 
   function prev() {
     setSlideDir("left");
-    onSelect(APP_SCREENS[(activeIndex - 1 + APP_SCREENS.length) % APP_SCREENS.length]!.id);
+    onSelect(APP_SCREENS[(activeIndex - 1 + APP_SCREENS.length) % APP_SCREENS.length].id);
   }
 
   function next() {
     setSlideDir("right");
-    onSelect(APP_SCREENS[(activeIndex + 1) % APP_SCREENS.length]!.id);
+    onSelect(APP_SCREENS[(activeIndex + 1) % APP_SCREENS.length].id);
   }
 
   return (
