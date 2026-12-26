@@ -773,6 +773,7 @@ export function AppShell({ children }: { children: ReactNode }) {
                 key={item.to}
                 to={item.to}
                 aria-label={item.label}
+                data-haptic="key"
                 onClick={() => setSheetOpen(false)}
                 className={cn(
                   "relative flex flex-1 flex-col items-center gap-0.5 rounded-full py-1 text-[11px] font-medium transition-all duration-200",
@@ -787,6 +788,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             );
           })}
           <button
+            data-haptic="key"
             onClick={() => setSheetOpen((o) => !o)}
             aria-label={sheetOpen ? "Close menu" : "More"}
             aria-expanded={sheetOpen}

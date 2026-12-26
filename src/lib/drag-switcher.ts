@@ -3,6 +3,18 @@ const FREE = ".koka-mode-switch, [data-drag-nav]";
 const TRACK = `${FREE}, [data-ec-segmented="true"]`;
 const PILL = ":scope > .koka-mode-glider, :scope > .koka-nav-glider, :scope > .ec-seg-glider";
 
+type Bridge = {
+  haptic?: (kind: string) => void;
+  onPullToRefreshGateChanged?: (canPull: boolean) => void;
+};
+const getBridge = () => (window as unknown as { KokaBridge?: Bridge }).KokaBridge;
+
+function buzz() {
+  const bridge = getBridge();
+  if (bridge?.haptic) bridge.haptic("key");
+  else navigator.vibrate?.(10);
+}
+
 export function mountDragSwitcher(): () => void {
   let cleanup: (() => void) | null = null;
   let swallowClick = false;
@@ -24,6 +36,9 @@ export function mountDragSwitcher(): () => void {
     const zoom = from.width / pill.offsetWidth || 1;
     let over: HTMLElement | null = null;
     let dragging = false;
+
+    // Android app: its native pull-to-refresh steals the touch at the top of a page
+    getBridge()?.onPullToRefreshGateChanged?.(false);
 
     const mark = (next: HTMLElement | null) => {
       over?.removeAttribute("data-drag-over");
@@ -53,7 +68,10 @@ export function mountDragSwitcher(): () => void {
         const d = Math.hypot(x - (r.left + r.width / 2), y - (r.top + r.height / 2));
         if (d < bestDistance) [best, bestDistance] = [item, d];
       }
-      if (best !== over) mark(best);
+      if (best !== over) {
+        if (best !== (over ?? start)) buzz();
+        mark(best);
+      }
     };
 
     const end = (ev?: PointerEvent) => {
@@ -63,6 +81,9 @@ export function mountDragSwitcher(): () => void {
       window.removeEventListener("pointerup", end);
       window.removeEventListener("pointercancel", end);
       cleanup = null;
+      getBridge()?.onPullToRefreshGateChanged?.(
+        window.scrollY <= 2 && !track.closest('[role="dialog"], .fixed.inset-0'),
+      );
       mark(null);
       track.removeAttribute("data-dragging");
       pill.style.marginLeft = "";
