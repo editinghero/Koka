@@ -143,6 +143,20 @@ export function NoteEditor({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [animeId, mediaType]);
 
+  // Clear the editor when its note is deleted from outside (e.g. on removal).
+  const noteKey = `${mediaType}:${animeId}`;
+  const hadNote = useRef(existing ? noteKey : null);
+  useEffect(() => {
+    if (existing) {
+      hadNote.current = noteKey;
+    } else if (hadNote.current === noteKey) {
+      hadNote.current = null;
+      setBody("");
+      saved.current = "";
+      setLastEdited(null);
+    }
+  }, [existing, noteKey]);
+
   useEffect(() => {
     if (existing?.updatedAt && existing.updatedAt !== lastEdited) {
       setLastEdited(existing.updatedAt);

@@ -23,6 +23,7 @@ import {
 } from "@/lib/import-manager";
 import {
   exportAll,
+  typeOf,
   useLibrary,
   useMediaMode,
   useNotes,
@@ -35,6 +36,7 @@ import {
   notesFile,
   stamp,
 } from "@/lib/exporters";
+import { clearAnimeChatHistory } from "@/lib/chat-storage";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -64,7 +66,7 @@ export const Route = createFileRoute("/import")({
 function ImportPage() {
   const { mode: mediaMode } = useMediaMode();
   const { library, all } = useLibrary();
-  const { notes, all: allNotes, setNotes } = useNotes();
+  const { notes, all: allNotes, setNotes, removeNote } = useNotes();
   const { settings, update } = useSettings();
   const [malRounded, setMalRounded] = useState(true);
   const [mode, setMode] = useState<ImportMode>("merge");
@@ -81,6 +83,29 @@ function ImportPage() {
   }, []);
 
   const modeNoun = mediaMode === "MANGA" ? "manga" : "anime";
+
+  // Notes whose title is not in the library (id 0 is the standalone note).
+  const tracked = new Set(all.map((e) => `${typeOf(e)}:${e.media.id}`));
+  const orphanNotes = allNotes.filter(
+    (n) =>
+      n.animeId !== 0 && !tracked.has(`${n.mediaType ?? "ANIME"}:${n.animeId}`),
+  );
+
+  function deleteOrphanNotes() {
+    const names = orphanNotes.slice(0, 15).map((n) => `• ${n.title}`);
+    if (orphanNotes.length > 15) names.push(`…and ${orphanNotes.length - 15} more`);
+    if (
+      !confirm(
+        `Permanently delete ${orphanNotes.length} note(s) for titles not in your library?\n\n${names.join("\n")}`,
+      )
+    )
+      return;
+    for (const n of orphanNotes) {
+      removeNote(n.animeId, n.mediaType ?? "ANIME");
+      clearAnimeChatHistory(n.animeId);
+    }
+    toast.success("Leftover notes deleted");
+  }
 
   return (
     <>
@@ -401,6 +426,14 @@ function ImportPage() {
               }}
             >
               Clear notes
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={!orphanNotes.length}
+              onClick={deleteOrphanNotes}
+            >
+              Delete leftover notes ({orphanNotes.length})
             </Button>
           </div>
         </section>

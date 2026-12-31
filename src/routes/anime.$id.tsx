@@ -1,3 +1,7 @@
+import {
+  clearAnimeChatHistory,
+  getAnimeChatHistory,
+} from "@/lib/chat-storage";
 import { useEffect, useState } from "react";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { useQuery } from "@tanstack/react-query";
@@ -134,7 +138,7 @@ function AnimeDetail() {
   const animeId = Number(id);
   const { mode, setMode } = useMediaMode();
   const { library, upsert, patch, remove } = useLibrary();
-  const { notes } = useNotes();
+  const { notes, removeNote } = useNotes();
   const { communities, markCommunityOpened, deleteCommunity } =
     useCommunities();
   const { openPopup } = useCommunityPopup();
@@ -194,6 +198,23 @@ function AnimeDetail() {
         {isLoading ? "Loading title…" : `Couldn't find that ${copy.noun}.`}
       </p>
     );
+  }
+
+  function removeFromLibrary() {
+    if (!media) return;
+    const type = entry?.media.type === "MANGA" ? "MANGA" : "ANIME";
+    remove(media.id, type);
+    const hasData =
+      !!note?.body.trim() || getAnimeChatHistory(media.id).length > 0;
+    if (
+      hasData &&
+      confirm(
+        `Removed from library. Also delete the note and AI chat for "${media.title}"?\n\nCancel keeps them, and they stay in full backups.`,
+      )
+    ) {
+      removeNote(media.id, type);
+      clearAnimeChatHistory(media.id);
+    }
   }
 
   const progress = entry?.progress ?? 0;
@@ -749,7 +770,7 @@ function AnimeDetail() {
                       <button
                         type="button"
                         onClick={() => {
-                          remove(media.id);
+                          removeFromLibrary();
                           setIsEditing(false);
                         }}
                         className="inline-flex items-center gap-1 text-xs text-muted-foreground transition-colors hover:text-destructive active:scale-95"
